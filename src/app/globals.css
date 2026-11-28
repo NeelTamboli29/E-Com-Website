@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0b0c0e;
+  --foreground: #f4f4f5;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.studio-backdrop {
+  background-color: #0b0c0f;
+  background-image:
+    radial-gradient(ellipse 58% 55% at 24% 26%, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 45%, transparent 75%),
+    radial-gradient(ellipse 46% 60% at 72% 48%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.02) 48%, transparent 76%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, #15161b 0%, #090a0d 100%);
+}
+
