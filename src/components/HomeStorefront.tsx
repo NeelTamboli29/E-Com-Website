@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Heart, Minus, Plus, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
+import {
+  getServerAuthSnapshot,
+  getStoredAuthUser,
+  subscribeAuthUser,
+} from "@/lib/auth-state";
 import { HeadphonesGraphic } from "@/components/HeadphonesGraphic";
 import { WatchGraphic } from "@/components/WatchGraphic";
 import { CarryBagGraphic } from "@/components/CarryBagGraphic";
@@ -66,12 +71,16 @@ function ProductArt({ category, className }: { category: Exclude<CategoryId, "al
 
 export function HomeStorefront() {
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>("all");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const authUser = useSyncExternalStore(
+    subscribeAuthUser,
+    getStoredAuthUser,
+    getServerAuthSnapshot
+  );
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -87,7 +96,7 @@ export function HomeStorefront() {
       }
       if (selectedCategory === "accessories") {
         // Accessories highlights compact carry & studio gear
-        return p.id === "nkt-carry-bag" || p.id === "nkt-watch";
+        if (p.id !== "nkt-carry-bag" && p.id !== "nkt-watch") return false;
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -169,25 +178,27 @@ export function HomeStorefront() {
             </div>
 
             <div className="flex items-center gap-2">
-              {searchOpen && (
+              <div className="hidden items-center gap-2 rounded-full border border-white/18 bg-white/[0.04] px-3.5 py-1.5 transition focus-within:border-white/35 focus-within:bg-white/[0.07] sm:flex">
+                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search tech..."
-                  autoFocus
-                  className="w-36 rounded-full border border-white/20 bg-white/[0.06] px-3 py-1 text-xs text-white placeholder:text-zinc-500 outline-none sm:w-44"
+                  placeholder="Search products..."
+                  aria-label="Search products"
+                  className="w-32 bg-transparent text-[12.5px] text-white placeholder:text-zinc-400 outline-none md:w-44 lg:w-52"
                 />
-              )}
-
-              <button
-                type="button"
-                onClick={() => setSearchOpen((prev) => !prev)}
-                aria-label="Search products"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/18 bg-white/[0.04] text-zinc-300 transition hover:border-white/35 hover:text-white"
-              >
-                <Search className="h-3.5 w-3.5" />
-              </button>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="text-zinc-400 hover:text-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -217,20 +228,23 @@ export function HomeStorefront() {
                 )}
               </button>
 
-              <Link
-                href="/profile"
-                aria-label="Profile"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/18 bg-white/[0.04] text-zinc-300 transition hover:border-white/35 hover:text-white"
-              >
-                <User className="h-3.5 w-3.5" />
-              </Link>
-
-              <Link
-                href="/signup?mode=signin"
-                className="ml-1 rounded-full border border-white/25 bg-white/[0.07] px-4 py-1.5 text-[12.5px] font-medium text-white transition hover:bg-white/[0.14]"
-              >
-                Sign in
-              </Link>
+              {authUser ? (
+                <Link
+                  href="/profile"
+                  aria-label="Profile"
+                  title={authUser.name}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-white/[0.08] text-white transition hover:border-white/45 hover:bg-white/[0.15]"
+                >
+                  <User className="h-3.5 w-3.5" />
+                </Link>
+              ) : (
+                <Link
+                  href="/signup?mode=signin"
+                  className="ml-1 rounded-full border border-white/25 bg-white/[0.07] px-4 py-1.5 text-[12.5px] font-medium text-white transition hover:bg-white/[0.14]"
+                >
+                  Sign in
+                </Link>
+              )}
             </div>
           </div>
         </header>
@@ -370,50 +384,68 @@ export function HomeStorefront() {
             )}
           </div>
 
-          <div className="mt-5 grid gap-5 md:grid-cols-3">
-            {filteredProducts.map((product) => {
-              const isSaved = wishlist.includes(product.id);
-              return (
-                <div
-                  key={product.id}
-                  className="group flex flex-col rounded-[24px] border border-white/20 bg-gradient-to-b from-white/[0.065] via-white/[0.03] to-white/[0.015] p-5 shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition hover:border-white/35"
-                >
-                  <div className="relative flex aspect-[4/3.1] items-center justify-center overflow-hidden rounded-[16px] border border-white/10 bg-white/[0.03]">
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist(product.id)}
-                      aria-label={`Save ${product.name}`}
-                      className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/30 p-2 text-zinc-300 opacity-80 transition hover:text-white group-hover:opacity-100"
-                    >
-                      <Heart className={`h-3.5 w-3.5 ${isSaved ? "fill-white text-white" : ""}`} />
-                    </button>
-                    <ProductArt
-                      category={product.category}
-                      className="h-[72%] w-auto transition duration-500 group-hover:scale-105"
-                    />
-                  </div>
+          {filteredProducts.length === 0 ? (
+            <div className="mt-5 rounded-[24px] border border-dashed border-white/18 bg-white/[0.02] p-10 text-center">
+              <p className="text-sm text-zinc-300">
+                No products match &ldquo;{searchQuery.trim()}&rdquo;.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCategory("all");
+                }}
+                className="mt-4 rounded-full border border-white/22 bg-white/[0.06] px-4 py-1.5 text-xs font-medium text-white hover:bg-white/[0.12]"
+              >
+                Reset search
+              </button>
+            </div>
+          ) : (
+            <div className="mt-5 grid gap-5 md:grid-cols-3">
+              {filteredProducts.map((product) => {
+                const isSaved = wishlist.includes(product.id);
+                return (
+                  <div
+                    key={product.id}
+                    className="group flex flex-col rounded-[24px] border border-white/20 bg-gradient-to-b from-white/[0.065] via-white/[0.03] to-white/[0.015] p-5 shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition hover:border-white/35"
+                  >
+                    <div className="relative flex aspect-[4/3.1] items-center justify-center overflow-hidden rounded-[16px] border border-white/10 bg-white/[0.03]">
+                      <button
+                        type="button"
+                        onClick={() => toggleWishlist(product.id)}
+                        aria-label={`Save ${product.name}`}
+                        className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/30 p-2 text-zinc-300 opacity-80 transition hover:text-white group-hover:opacity-100"
+                      >
+                        <Heart className={`h-3.5 w-3.5 ${isSaved ? "fill-white text-white" : ""}`} />
+                      </button>
+                      <ProductArt
+                        category={product.category}
+                        className="h-[72%] w-auto transition duration-500 group-hover:scale-105"
+                      />
+                    </div>
 
-                  <div className="mt-5">
-                    <h3 className="text-[15.5px] font-semibold text-white">{product.name}</h3>
-                    <p className="mt-1 text-[12.5px] text-zinc-400">{product.subtitle}</p>
-                  </div>
+                    <div className="mt-5">
+                      <h3 className="text-[15.5px] font-semibold text-white">{product.name}</h3>
+                      <p className="mt-1 text-[12.5px] text-zinc-400">{product.subtitle}</p>
+                    </div>
 
-                  <div className="mt-5 flex items-center justify-between pt-1">
-                    <span className="text-[15px] font-semibold text-white">
-                      {formatInr(product.priceInr)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => addToCart(product)}
-                      className="rounded-full border border-white/22 bg-white/[0.06] px-4 py-1.5 text-[12px] font-medium text-white transition hover:border-white hover:bg-white hover:text-zinc-950"
-                    >
-                      Add to cart
-                    </button>
+                    <div className="mt-5 flex items-center justify-between pt-1">
+                      <span className="text-[15px] font-semibold text-white">
+                        {formatInr(product.priceInr)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product)}
+                        className="rounded-full border border-white/22 bg-white/[0.06] px-4 py-1.5 text-[12px] font-medium text-white transition hover:border-white hover:bg-white hover:text-zinc-950"
+                      >
+                        Add to cart
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 

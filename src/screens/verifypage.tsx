@@ -10,9 +10,11 @@ const HIGHLIGHTS = [
 
 export function VerifyPage({
   initialName,
+  initialEmail,
   initialPhone,
 }: {
   initialName?: string;
+  initialEmail?: string;
   initialPhone?: string;
 }) {
   return (
@@ -50,7 +52,11 @@ export function VerifyPage({
 
         {/* Right Glassmorphic Phone Verification Column */}
         <section className="flex justify-center lg:justify-end">
-          <VerifyPhoneCard initialName={initialName} initialPhone={initialPhone} />
+          <VerifyPhoneCard
+            initialName={initialName}
+            initialEmail={initialEmail}
+            initialPhone={initialPhone}
+          />
         </section>
       </div>
     </main>

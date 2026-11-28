@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Eye, EyeOff } from "lucide-react";
+import { setStoredAuthUser } from "@/lib/auth-state";
 
 function getPasswordStrength(password: string): number {
   if (!password) return 0;
@@ -57,9 +58,16 @@ export function SignupCard({ initialMode = "signup" }: { initialMode?: "signup" 
     setLoading(false);
 
     if (mode === "signup") {
-      const qs = new URLSearchParams({ name: fullName.trim() });
+      const qs = new URLSearchParams({
+        name: fullName.trim(),
+        email: email.trim(),
+      });
       router.push(`/verify?${qs.toString()}`);
     } else {
+      const emailPrefix = email.trim().split("@")[0] || "NKT Member";
+      const displayName =
+        emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1).replace(/[._-]+/g, " ");
+      setStoredAuthUser({ name: displayName, email: email.trim() });
       router.push("/");
     }
   };

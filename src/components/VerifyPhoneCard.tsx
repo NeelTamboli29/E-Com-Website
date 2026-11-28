@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { setStoredAuthUser } from "@/lib/auth-state";
 
 function maskPhoneDisplay(phone: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -15,9 +16,11 @@ function maskPhoneDisplay(phone: string): string {
 
 export function VerifyPhoneCard({
   initialName,
+  initialEmail,
   initialPhone,
 }: {
   initialName?: string;
+  initialEmail?: string;
   initialPhone?: string;
 }) {
   const [digits, setDigits] = useState<string[]>(["4", "8", "2", "", "", ""]);
@@ -104,6 +107,10 @@ export function VerifyPhoneCard({
     setLoading(true);
     await new Promise((resolve) => setTimeout(resolve, 450));
     setLoading(false);
+    setStoredAuthUser({
+      name: initialName?.trim() || "Alex Rivera",
+      email: initialEmail?.trim() || "alex.rivera@example.com",
+    });
     setVerified(true);
   };
 

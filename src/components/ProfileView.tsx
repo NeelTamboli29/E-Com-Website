@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  clearStoredAuthUser,
+  getServerAuthSnapshot,
+  getStoredAuthUser,
+  setStoredAuthUser,
+  subscribeAuthUser,
+} from "@/lib/auth-state";
 import {
   ArrowLeft,
   Box,
@@ -122,14 +129,22 @@ function AvatarPortrait() {
 
 export function ProfileView() {
   const router = useRouter();
+  const storedUser = useSyncExternalStore(
+    subscribeAuthUser,
+    getStoredAuthUser,
+    getServerAuthSnapshot
+  );
   const [activeTab, setActiveTab] = useState<ProfileTab>("signout");
-  const [name, setName] = useState("Alex Rivera");
-  const [email, setEmail] = useState("alex.rivera@example.com");
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [draftEmail, setDraftEmail] = useState<string | null>(null);
   const [phone, setPhone] = useState("+91 98•••• ••210");
   const [editingProfile, setEditingProfile] = useState(false);
   const [addresses, setAddresses] = useState<AddressItem[]>(INITIAL_ADDRESSES);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+
+  const name = draftName ?? storedUser?.name ?? "Alex Rivera";
+  const email = draftEmail ?? storedUser?.email ?? "alex.rivera@example.com";
 
   const flashStatus = (msg: string) => {
     setStatusMessage(msg);
@@ -140,6 +155,12 @@ export function ProfileView() {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    setStoredAuthUser({
+      name: name.trim() || "Alex Rivera",
+      email: email.trim() || "alex.rivera@example.com",
+    });
+    setDraftName(null);
+    setDraftEmail(null);
     setEditingProfile(false);
     flashStatus("Profile details updated");
   };
@@ -151,6 +172,7 @@ export function ProfileView() {
 
   const handleConfirmSignOut = async () => {
     setSigningOut(true);
+    clearStoredAuthUser();
     await new Promise((resolve) => setTimeout(resolve, 400));
     router.push("/signup?mode=signin");
   };
@@ -366,7 +388,7 @@ export function ProfileView() {
                       <input
                         disabled={!editingProfile}
                         value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        onChange={(e) => setDraftName(e.target.value)}
                         className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white outline-none focus:border-cyan-400/60 disabled:opacity-75"
                       />
                     </div>
@@ -376,7 +398,7 @@ export function ProfileView() {
                         disabled={!editingProfile}
                         type="email"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => setDraftEmail(e.target.value)}
                         className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white outline-none focus:border-cyan-400/60 disabled:opacity-75"
                       />
                     </div>
@@ -401,7 +423,11 @@ export function ProfileView() {
                     <div className="flex justify-end gap-2 pt-2">
                       <button
                         type="button"
-                        onClick={() => setEditingProfile(false)}
+                        onClick={() => {
+                          setDraftName(null);
+                          setDraftEmail(null);
+                          setEditingProfile(false);
+                        }}
                         className="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.06]"
                       >
                         Cancel
