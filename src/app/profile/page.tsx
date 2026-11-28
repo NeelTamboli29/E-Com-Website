@@ -1,6 +1,5 @@
-import { ProfileView } from "@/components/ProfileView";
+import { ProfilePage } from "@/screens/profilepage";
 
-export default function ProfilePage() {
-  return <ProfileView />;
+export default function Page() {
+  return <ProfilePage />;
 }
-
