@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --animate-float-slow: floatSlow 9s ease-in-out infinite;
+  --animate-float-slow-reverse: floatSlow 10s ease-in-out infinite reverse;
+  --animate-view-in: viewFadeIn 0.22s ease-out;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.scene-bg {
+  background:
+    radial-gradient(
+      ellipse 60% 55% at 88% 18%,
+      rgba(12, 92, 118, 0.32) 0%,
+      rgba(10, 50, 68, 0.14) 45%,
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse 58% 58% at 14% 86%,
+      rgba(78, 29, 128, 0.3) 0%,
+      rgba(44, 17, 82, 0.14) 45%,
+      transparent 75%
+    ),
+    radial-gradient(ellipse 80% 80% at 50% 50%, #0d1324 0%, #070a14 100%);
+}
+
+.auth-card-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    rgba(56, 189, 248, 0.48) 0%,
+    rgba(100, 116, 245, 0.22) 48%,
+    rgba(168, 85, 247, 0.5) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Glassmorphic scrollbar across all scrollable areas */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(56, 189, 248, 0.35) rgba(10, 15, 31, 0.55);
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(10, 15, 31, 0.45);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(56, 189, 248, 0.36) 0%,
+    rgba(129, 140, 248, 0.32) 100%
+  );
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(56, 189, 248, 0.58) 0%,
+    rgba(168, 85, 247, 0.5) 100%
+  );
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}

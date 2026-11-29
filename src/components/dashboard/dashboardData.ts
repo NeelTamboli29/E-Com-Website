@@ -1,0 +1,248 @@
+export type NavId =
+  | "dashboard"
+  | "products"
+  | "inventory"
+  | "orders"
+  | "crm"
+  | "discounts"
+  | "reviews"
+  | "payments"
+  | "shipping"
+  | "cms"
+  | "roles";
+
+export type BadgeTone = "neutral" | "amber" | "cyan" | "indigo";
+
+export interface NavItem {
+  id: NavId;
+  label: string;
+  badge?: number;
+  badgeTone?: BadgeTone;
+}
+
+export interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "CORE OPERATIONS",
+    items: [
+      { id: "dashboard", label: "Dashboard & Analytics" },
+      { id: "products", label: "Product & Catalog", badge: 5, badgeTone: "neutral" },
+      { id: "inventory", label: "Inventory & Stock", badge: 2, badgeTone: "amber" },
+      { id: "orders", label: "Order Management", badge: 5, badgeTone: "cyan" },
+    ],
+  },
+  {
+    title: "CUSTOMER & MARKETING",
+    items: [
+      { id: "crm", label: "Customer CRM" },
+      { id: "discounts", label: "Discounts & Promos" },
+      { id: "reviews", label: "Reviews Moderation", badge: 2, badgeTone: "indigo" },
+    ],
+  },
+  {
+    title: "FINANCE, LOGISTICS & SYSTEM",
+    items: [
+      { id: "payments", label: "Payments & Ledger" },
+      { id: "shipping", label: "Shipping & Delivery" },
+      { id: "cms", label: "Storefront CMS" },
+      { id: "roles", label: "Roles & Audit Logs" },
+    ],
+  },
+];
+
+export interface KpiCardItem {
+  label: string;
+  value: string;
+  subtext: string;
+  trend: string;
+  trendType: "positive" | "live";
+}
+
+export const KPI_CARDS: KpiCardItem[] = [
+  {
+    label: "Total Revenue",
+    value: "$64,890",
+    subtext: "$6,420 today • 312 orders",
+    trend: "+16.4%",
+    trendType: "positive",
+  },
+  {
+    label: "Monthly Sales Trend",
+    value: "$184.2K",
+    subtext: "Avg Order Value: $148.50",
+    trend: "+22.1%",
+    trendType: "positive",
+  },
+  {
+    label: "Conversion Rate",
+    value: "4.38%",
+    subtext: "Checkout completion: 71.2%",
+    trend: "+0.6%",
+    trendType: "positive",
+  },
+  {
+    label: "Active Users",
+    value: "1,842",
+    subtext: "194 VIP Members online",
+    trend: "• Live",
+    trendType: "live",
+  },
+];
+
+export type PresetSalesRange = "Week" | "Month" | "Year";
+export type SalesRange = PresetSalesRange | "Custom";
+
+export interface SalesPoint {
+  label: string;
+  value: number;
+}
+
+export const SALES_SERIES: Record<
+  PresetSalesRange,
+  { subtitle: string; points: SalesPoint[] }
+> = {
+  Week: {
+    subtitle: "Gross sales volume across this week",
+    points: [
+      { label: "Mon", value: 7420 },
+      { label: "Tue", value: 8650 },
+      { label: "Wed", value: 8140 },
+      { label: "Thu", value: 9880 },
+      { label: "Fri", value: 11240 },
+      { label: "Sat", value: 10320 },
+      { label: "Sun", value: 9240 },
+    ],
+  },
+  Month: {
+    subtitle: "Gross sales volume across this month",
+    points: [
+      { label: "W1", value: 38400 },
+      { label: "W2", value: 42100 },
+      { label: "W3", value: 49300 },
+      { label: "W4", value: 54400 },
+    ],
+  },
+  Year: {
+    subtitle: "Gross sales volume across this year",
+    points: [
+      { label: "Jan", value: 112400 },
+      { label: "Feb", value: 118900 },
+      { label: "Mar", value: 129500 },
+      { label: "Apr", value: 134200 },
+      { label: "May", value: 141800 },
+      { label: "Jun", value: 148600 },
+      { label: "Jul", value: 144300 },
+      { label: "Aug", value: 156900 },
+      { label: "Sep", value: 162400 },
+      { label: "Oct", value: 171800 },
+      { label: "Nov", value: 184200 },
+      { label: "Dec", value: 196500 },
+    ],
+  },
+};
+
+function formatShortDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function formatFullDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function seededValue(seed: number, base: number, variance: number): number {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  const frac = x - Math.floor(x);
+  return Math.round(base + frac * variance);
+}
+
+/**
+ * Builds deterministic sales chart points for any custom ISO date range (YYYY-MM-DD).
+ */
+export function buildCustomSalesSeries(
+  startIso: string,
+  endIso: string
+): { subtitle: string; points: SalesPoint[] } {
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso}T00:00:00Z`);
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    return {
+      subtitle: "Select a valid custom date range",
+      points: SALES_SERIES.Week.points,
+    };
+  }
+
+  const dayMs = 86_400_000;
+  const totalDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
+  const subtitle = `Gross sales volume from ${formatFullDate(start)} to ${formatFullDate(end)}`;
+
+  if (totalDays === 1) {
+    const daySeed = Math.floor(start.getTime() / dayMs);
+    const slots = ["08:00", "11:00", "14:00", "17:00", "20:00", "23:00"];
+    return {
+      subtitle,
+      points: slots.map((label, i) => ({
+        label,
+        value: seededValue(daySeed + i * 7, 1100, 2400),
+      })),
+    };
+  }
+
+  const bucketCount = Math.min(totalDays, totalDays <= 10 ? totalDays : 8);
+  const stepDays = (totalDays - 1) / (bucketCount - 1);
+  const scaleMultiplier = totalDays > 60 ? 5.5 : totalDays > 21 ? 2.4 : 1;
+
+  const points: SalesPoint[] = [];
+  for (let i = 0; i < bucketCount; i++) {
+    const offsetDays = Math.round(i * stepDays);
+    const pointDate = new Date(start.getTime() + offsetDays * dayMs);
+    const seed = Math.floor(pointDate.getTime() / dayMs) + i * 13;
+    points.push({
+      label: formatShortDate(pointDate),
+      value: seededValue(seed, 6800 * scaleMultiplier, 5600 * scaleMultiplier),
+    });
+  }
+
+  return { subtitle, points };
+}
+
+export interface AlertItem {
+  id: string;
+  title: string;
+  detail: string;
+  tone: "amber" | "cyan" | "indigo";
+}
+
+export const REALTIME_ALERTS: AlertItem[] = [
+  {
+    id: "low-stock",
+    title: "Low stock threshold reached",
+    detail: "Vortex Watch Series 4 has 4 units left in warehouse",
+    tone: "amber",
+  },
+  {
+    id: "pending-orders",
+    title: "5 priority orders queued",
+    detail: "Express fulfillment SLA due within 2 hours",
+    tone: "cyan",
+  },
+  {
+    id: "reviews-flag",
+    title: "2 customer reviews flagged",
+    detail: "Awaiting store lead moderation approval",
+    tone: "indigo",
+  },
+];
