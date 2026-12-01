@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
-import { setStoredAuthUser } from "@/lib/auth-state";
+import {
+  clearPendingAuthUser,
+  getPendingAuthUser,
+  setStoredAuthUser,
+} from "@/lib/auth-state";
 
 function maskPhoneDisplay(phone: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -18,10 +22,12 @@ export function VerifyPhoneCard({
   initialName,
   initialEmail,
   initialPhone,
+  redirectTo,
 }: {
   initialName?: string;
   initialEmail?: string;
   initialPhone?: string;
+  redirectTo?: string;
 }) {
   const [digits, setDigits] = useState<string[]>(["4", "8", "2", "", "", ""]);
   const [phoneDisplay, setPhoneDisplay] = useState(
@@ -105,12 +111,13 @@ export function VerifyPhoneCard({
     }
 
     setLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    const pendingUser = getPendingAuthUser();
+    if (pendingUser) {
+      setStoredAuthUser(pendingUser);
+      clearPendingAuthUser();
+    }
     setLoading(false);
-    setStoredAuthUser({
-      name: initialName?.trim() || "Alex Rivera",
-      email: initialEmail?.trim() || "alex.rivera@example.com",
-    });
     setVerified(true);
   };
 
@@ -146,12 +153,13 @@ export function VerifyPhoneCard({
           {initialName
             ? `Welcome to NKT, ${initialName.split(" ")[0]}! Your ₹100 off welcome reward is unlocked.`
             : "Your NKT account is verified and your ₹100 welcome reward is unlocked."}
+          {initialEmail ? ` (${initialEmail})` : ""}
         </p>
         <Link
-          href="/"
+          href={redirectTo === "checkout" ? "/?checkout=1" : "/"}
           className="mt-7 inline-flex w-full items-center justify-center rounded-full bg-gradient-to-b from-white via-zinc-100 to-zinc-300 py-3.5 text-[15px] font-semibold text-zinc-950 shadow-[0_0_28px_rgba(255,255,255,0.28)] transition hover:brightness-105"
         >
-          Explore NKT store
+          {redirectTo === "checkout" ? "Continue to checkout" : "Explore NKT store"}
         </Link>
       </div>
     );

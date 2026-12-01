@@ -1,13 +1,41 @@
 export interface NktAuthUser {
+  user_id: string;
   name: string;
   email: string;
+  role: string;
+  accessToken: string;
 }
 
 const AUTH_STORAGE_KEY = "nkt_auth_user";
+const PENDING_AUTH_STORAGE_KEY = "nkt_pending_auth_user";
 export const AUTH_CHANGE_EVENT = "nkt-auth-change";
 
 let cachedRaw: string | null = null;
 let cachedUser: NktAuthUser | null = null;
+
+function parseAuthUser(raw: string | null): NktAuthUser | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<NktAuthUser>;
+    if (
+      typeof parsed.name === "string" &&
+      typeof parsed.email === "string" &&
+      typeof parsed.accessToken === "string" &&
+      parsed.accessToken.length > 0
+    ) {
+      return {
+        user_id: typeof parsed.user_id === "string" ? parsed.user_id : "",
+        name: parsed.name,
+        email: parsed.email,
+        role: typeof parsed.role === "string" ? parsed.role : "customer",
+        accessToken: parsed.accessToken,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export function getStoredAuthUser(): NktAuthUser | null {
   if (typeof window === "undefined") return null;
@@ -15,17 +43,8 @@ export function getStoredAuthUser(): NktAuthUser | null {
     const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
     if (raw === cachedRaw) return cachedUser;
     cachedRaw = raw;
-    if (!raw) {
-      cachedUser = null;
-      return null;
-    }
-    const parsed = JSON.parse(raw) as Partial<NktAuthUser>;
-    if (typeof parsed.name === "string" && typeof parsed.email === "string") {
-      cachedUser = { name: parsed.name, email: parsed.email };
-      return cachedUser;
-    }
-    cachedUser = null;
-    return null;
+    cachedUser = parseAuthUser(raw);
+    return cachedUser;
   } catch {
     cachedUser = null;
     return null;
@@ -66,6 +85,33 @@ export function clearStoredAuthUser(): void {
     cachedRaw = null;
     cachedUser = null;
     window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function setPendingAuthUser(user: NktAuthUser): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(user));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getPendingAuthUser(): NktAuthUser | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseAuthUser(window.sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingAuthUser(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(PENDING_AUTH_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }

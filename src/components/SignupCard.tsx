@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Eye, EyeOff } from "lucide-react";
-import { setStoredAuthUser } from "@/lib/auth-state";
+import { ApiError, apiLogin, apiRegister } from "@/lib/api";
+import { setPendingAuthUser, setStoredAuthUser } from "@/lib/auth-state";
 
 function getPasswordStrength(password: string): number {
   if (!password) return 0;
@@ -16,7 +17,13 @@ function getPasswordStrength(password: string): number {
   return Math.min(5, Math.max(1, score));
 }
 
-export function SignupCard({ initialMode = "signup" }: { initialMode?: "signup" | "signin" }) {
+export function SignupCard({
+  initialMode = "signup",
+  redirectTo,
+}: {
+  initialMode?: "signup" | "signin";
+  redirectTo?: string;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<"signup" | "signin">(initialMode);
   const [fullName, setFullName] = useState("");
@@ -54,21 +61,52 @@ export function SignupCard({ initialMode = "signup" }: { initialMode?: "signup" 
     }
 
     setLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    setLoading(false);
-
-    if (mode === "signup") {
-      const qs = new URLSearchParams({
-        name: fullName.trim(),
-        email: email.trim(),
-      });
-      router.push(`/verify?${qs.toString()}`);
-    } else {
-      const emailPrefix = email.trim().split("@")[0] || "NKT Member";
-      const displayName =
-        emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1).replace(/[._-]+/g, " ");
-      setStoredAuthUser({ name: displayName, email: email.trim() });
-      router.push("/");
+    try {
+      if (mode === "signup") {
+        await apiRegister({
+          name: fullName.trim(),
+          email: email.trim(),
+          password,
+        });
+        const loginRes = await apiLogin({
+          email: email.trim(),
+          password,
+        });
+        setPendingAuthUser({
+          user_id: loginRes.user.user_id,
+          name: loginRes.user.name,
+          email: loginRes.user.email,
+          role: loginRes.user.role,
+          accessToken: loginRes.access_token,
+        });
+        const qs = new URLSearchParams({
+          name: loginRes.user.name,
+          email: loginRes.user.email,
+        });
+        if (redirectTo) qs.set("redirect", redirectTo);
+        router.push(`/verify?${qs.toString()}`);
+      } else {
+        const loginRes = await apiLogin({
+          email: email.trim(),
+          password,
+        });
+        setStoredAuthUser({
+          user_id: loginRes.user.user_id,
+          name: loginRes.user.name,
+          email: loginRes.user.email,
+          role: loginRes.user.role,
+          accessToken: loginRes.access_token,
+        });
+        router.push(redirectTo === "checkout" ? "/?checkout=1" : "/");
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
     }
   };
 

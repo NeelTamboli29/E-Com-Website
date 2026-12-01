@@ -12,10 +12,12 @@ export function VerifyPage({
   initialName,
   initialEmail,
   initialPhone,
+  redirectTo,
 }: {
   initialName?: string;
   initialEmail?: string;
   initialPhone?: string;
+  redirectTo?: string;
 }) {
   return (
     <main className="studio-backdrop relative flex min-h-screen w-full items-center justify-center overflow-hidden px-6 py-12 sm:px-10 lg:px-16">
@@ -56,6 +58,7 @@ export function VerifyPage({
             initialName={initialName}
             initialEmail={initialEmail}
             initialPhone={initialPhone}
+            redirectTo={redirectTo}
           />
         </section>
       </div>

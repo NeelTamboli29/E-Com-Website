@@ -8,7 +8,13 @@ const HIGHLIGHTS = [
   "7-day easy returns",
 ];
 
-export function SignupPage({ initialMode }: { initialMode: "signup" | "signin" }) {
+export function SignupPage({
+  initialMode,
+  redirectTo,
+}: {
+  initialMode: "signup" | "signin";
+  redirectTo?: string;
+}) {
   return (
     <main className="studio-backdrop relative flex min-h-screen w-full items-center justify-center overflow-hidden px-6 py-12 sm:px-10 lg:px-16">
       <div className="mx-auto grid w-full max-w-[1140px] items-center gap-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10">
@@ -44,7 +50,7 @@ export function SignupPage({ initialMode }: { initialMode: "signup" | "signin" }
 
         {/* Right Glassmorphic Signup Card Column */}
         <section className="flex justify-center lg:justify-end">
-          <SignupCard initialMode={initialMode} />
+          <SignupCard initialMode={initialMode} redirectTo={redirectTo} />
         </section>
       </div>
     </main>

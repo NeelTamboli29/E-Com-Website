@@ -1,52 +1,43 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Heart, Minus, Plus, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
+import {
+  ApiError,
+  BackendCartItem,
+  BackendProduct,
+  PricingSummary,
+  apiAddCartItem,
+  apiGetCart,
+  apiListProducts,
+  apiRemoveCartItem,
+  apiUpdateCartItem,
+} from "@/lib/api";
 import {
   getServerAuthSnapshot,
   getStoredAuthUser,
   subscribeAuthUser,
 } from "@/lib/auth-state";
+import {
+  clearGuestCart,
+  getGuestCart,
+  getServerAddressesSnapshot,
+  getServerWishlistSnapshot,
+  getStoredAddresses,
+  getStoredWishlist,
+  setGuestCart,
+  setStoredWishlist,
+  subscribePrefs,
+} from "@/lib/store-prefs";
 import { HeadphonesGraphic } from "@/components/HeadphonesGraphic";
 import { WatchGraphic } from "@/components/WatchGraphic";
 import { CarryBagGraphic } from "@/components/CarryBagGraphic";
 import { OrbGraphic } from "@/components/OrbGraphic";
+import { CheckoutModal } from "@/components/CheckoutModal";
 
 type CategoryId = "all" | "audio" | "wearables" | "bags" | "accessories";
-
-interface CatalogProduct {
-  id: string;
-  name: string;
-  subtitle: string;
-  priceInr: number;
-  category: Exclude<CategoryId, "all">;
-  badge?: string;
-}
-
-const PRODUCTS: CatalogProduct[] = [
-  {
-    id: "studio-headphones",
-    name: "NKT Studio headphones",
-    subtitle: "Over-ear, built for long listening",
-    priceInr: 4999,
-    category: "audio",
-  },
-  {
-    id: "nkt-watch",
-    name: "NKT Watch",
-    subtitle: "Your day, on your wrist",
-    priceInr: 6499,
-    category: "wearables",
-  },
-  {
-    id: "nkt-carry-bag",
-    name: "NKT Carry bag",
-    subtitle: "Light, tough and easy to pack",
-    priceInr: 1999,
-    category: "bags",
-  },
-];
 
 const CATEGORIES: {
   id: Exclude<CategoryId, "all">;
@@ -55,91 +46,311 @@ const CATEGORIES: {
   { id: "audio", name: "Audio" },
   { id: "wearables", name: "Wearables" },
   { id: "bags", name: "Bags and carry" },
-  { id: "accessories", name: "Accessories" },
+  { id: "accessories", name: "Accessories & Tech" },
 ];
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+  return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
-function ProductArt({ category, className }: { category: Exclude<CategoryId, "all">; className?: string }) {
-  if (category === "audio") return <HeadphonesGraphic className={className} />;
-  if (category === "wearables") return <WatchGraphic className={className} />;
-  if (category === "bags") return <CarryBagGraphic className={className} />;
+function computeLocalPricing(items: BackendCartItem[]): PricingSummary {
+  const subtotal = Number(
+    items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0).toFixed(2)
+  );
+  const taxable_amount = subtotal;
+  const gst_amount = Number(
+    items.reduce((sum, item) => sum + item.unit_price * item.quantity * item.gst_rate, 0).toFixed(2)
+  );
+  const shipping_fee = taxable_amount > 0 && taxable_amount < 1000 ? 50.0 : 0.0;
+  const grand_total = Number((taxable_amount + gst_amount + shipping_fee).toFixed(2));
+  return {
+    subtotal,
+    discount_amount: 0,
+    taxable_amount,
+    gst_amount,
+    shipping_fee,
+    grand_total,
+  };
+}
+
+function ProductArt({ category, className }: { category: string; className?: string }) {
+  const normalized = category.toLowerCase();
+  if (normalized === "audio") return <HeadphonesGraphic className={className} />;
+  if (normalized === "wearables") return <WatchGraphic className={className} />;
+  if (normalized === "bags") return <CarryBagGraphic className={className} />;
   return <OrbGraphic className={className} />;
 }
 
-export function HomeStorefront() {
+export function HomeStorefront({
+  initialOpenCheckout = false,
+}: {
+  initialOpenCheckout?: boolean;
+}) {
+  const router = useRouter();
+  const [products, setProducts] = useState<BackendProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [serverCartItems, setServerCartItems] = useState<BackendCartItem[]>([]);
+  const [serverPricing, setServerPricing] = useState<PricingSummary | null>(null);
+  const [guestCartMap, setGuestCartMap] = useState<Record<string, number>>(() => getGuestCart());
+  const [cartBusySku, setCartBusySku] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const autoCheckoutTriggered = useRef(false);
+
   const authUser = useSyncExternalStore(
     subscribeAuthUser,
     getStoredAuthUser,
     getServerAuthSnapshot
   );
+  const wishlist = useSyncExternalStore(
+    subscribePrefs,
+    getStoredWishlist,
+    getServerWishlistSnapshot
+  );
+  const addresses = useSyncExternalStore(
+    subscribePrefs,
+    getStoredAddresses,
+    getServerAddressesSnapshot
+  );
 
-  const showToast = (msg: string) => {
+  const defaultShippingAddress = useMemo(() => {
+    const def = addresses.find((a) => a.isDefault) ?? addresses[0];
+    return def ? `${def.line1}, ${def.cityLine}` : "Atladara, Vadodara, Gujarat";
+  }, [addresses]);
+
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((curr) => (curr === msg ? null : curr));
-    }, 2400);
-  };
+    }, 2600);
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    setProductsLoading(true);
+    setProductsError(null);
+    try {
+      const res = await apiListProducts();
+      setProducts(res.results);
+    } catch (err) {
+      setProductsError(
+        err instanceof ApiError ? err.message : "Could not load products from store-backend."
+      );
+    } finally {
+      setProductsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiListProducts()
+      .then((res) => {
+        if (!active) return;
+        setProducts(res.results);
+        setProductsError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setProductsError(
+          err instanceof ApiError ? err.message : "Could not load products from store-backend."
+        );
+      })
+      .finally(() => {
+        if (active) setProductsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const accessToken = authUser?.accessToken;
+
+  useEffect(() => {
+    if (!accessToken) {
+      Promise.resolve().then(() => {
+        setServerCartItems([]);
+        setServerPricing(null);
+      });
+      return;
+    }
+
+    let active = true;
+
+    async function syncAndLoadCart() {
+      const pendingGuest = getGuestCart();
+      const entries = Object.entries(pendingGuest);
+      if (entries.length > 0) {
+        clearGuestCart();
+        if (active) setGuestCartMap({});
+        for (const [sku, quantity] of entries) {
+          try {
+            await apiAddCartItem({ sku, quantity });
+          } catch {
+            // ignore out-of-stock or unknown SKU during guest merge
+          }
+        }
+      }
+
+      try {
+        const cart = await apiGetCart();
+        if (!active) return;
+        setServerCartItems(cart.items);
+        setServerPricing(cart.pricing_summary);
+        if (initialOpenCheckout && !autoCheckoutTriggered.current && cart.items.length > 0) {
+          autoCheckoutTriggered.current = true;
+          setCheckoutOpen(true);
+        }
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && err.status !== 401) {
+          showToast(err.message);
+        }
+      }
+    }
+
+    void syncAndLoadCart();
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken, initialOpenCheckout, showToast]);
 
   const filteredProducts = useMemo(() => {
-    return PRODUCTS.filter((p) => {
-      if (selectedCategory !== "all" && selectedCategory !== "accessories" && p.category !== selectedCategory) {
-        return false;
-      }
+    return products.filter((p) => {
+      const cat = p.category.toLowerCase();
       if (selectedCategory === "accessories") {
-        // Accessories highlights compact carry & studio gear
-        if (p.id !== "nkt-carry-bag" && p.id !== "nkt-watch") return false;
+        if (cat !== "accessories" && cat !== "electronics") return false;
+      } else if (selectedCategory !== "all" && cat !== selectedCategory) {
+        return false;
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return p.name.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q);
+        return (
+          p.title.toLowerCase().includes(q) ||
+          (p.subtitle ?? "").toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q)
+        );
       }
       return true;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [products, selectedCategory, searchQuery]);
 
-  const cartItems = useMemo(() => {
-    return Object.entries(cart)
+  const cartItems: BackendCartItem[] = useMemo(() => {
+    if (accessToken) return serverCartItems;
+    return Object.entries(guestCartMap)
       .filter(([, qty]) => qty > 0)
-      .map(([id, qty]) => {
-        const product = PRODUCTS.find((p) => p.id === id);
-        return product ? { product, qty } : null;
+      .map(([sku, quantity]) => {
+        const product = products.find((p) => p.sku === sku);
+        if (!product) return null;
+        return {
+          sku: product.sku,
+          title: product.title,
+          unit_price: product.unit_price,
+          gst_rate: product.gst_rate,
+          quantity,
+        };
       })
-      .filter((item): item is { product: CatalogProduct; qty: number } => item !== null);
-  }, [cart]);
+      .filter((item): item is BackendCartItem => item !== null);
+  }, [accessToken, serverCartItems, guestCartMap, products]);
 
-  const cartCount = cartItems.reduce((sum, item) => sum + item.qty, 0);
-  const cartSubtotal = cartItems.reduce((sum, item) => sum + item.product.priceInr * item.qty, 0);
+  const cartPricing = useMemo(() => {
+    if (accessToken && serverPricing) return serverPricing;
+    return computeLocalPricing(cartItems);
+  }, [accessToken, serverPricing, cartItems]);
 
-  const addToCart = (product: CatalogProduct) => {
-    setCart((prev) => ({ ...prev, [product.id]: (prev[product.id] ?? 0) + 1 }));
-    showToast(`Added ${product.name} to cart`);
-  };
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const updateCartQty = (id: string, delta: number) => {
-    setCart((prev) => {
-      const next = (prev[id] ?? 0) + delta;
-      if (next <= 0) {
-        const copy = { ...prev };
-        delete copy[id];
-        return copy;
+  const addToCart = async (product: BackendProduct) => {
+    if (product.stock <= 0) {
+      showToast(`${product.title} is out of stock`);
+      return;
+    }
+
+    if (!accessToken) {
+      const nextQty = (guestCartMap[product.sku] ?? 0) + 1;
+      if (nextQty > product.stock) {
+        showToast(`Only ${product.stock} units available`);
+        return;
       }
-      return { ...prev, [id]: next };
-    });
+      const nextMap = { ...guestCartMap, [product.sku]: nextQty };
+      setGuestCartMap(nextMap);
+      setGuestCart(nextMap);
+      showToast(`Added ${product.title} to cart`);
+      return;
+    }
+
+    setCartBusySku(product.sku);
+    try {
+      const cart = await apiAddCartItem({ sku: product.sku, quantity: 1 });
+      setServerCartItems(cart.items);
+      setServerPricing(cart.pricing_summary);
+      showToast(`Added ${product.title} to cart`);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not add item to cart");
+    } finally {
+      setCartBusySku(null);
+    }
   };
 
-  const toggleWishlist = (id: string) => {
-    setWishlist((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const updateCartQty = async (sku: string, delta: number) => {
+    const existing = cartItems.find((i) => i.sku === sku);
+    if (!existing) return;
+    const nextQty = existing.quantity + delta;
+
+    if (!accessToken) {
+      const copy = { ...guestCartMap };
+      if (nextQty <= 0) {
+        delete copy[sku];
+      } else {
+        const prod = products.find((p) => p.sku === sku);
+        if (prod && nextQty > prod.stock) {
+          showToast(`Only ${prod.stock} units available`);
+          return;
+        }
+        copy[sku] = nextQty;
+      }
+      setGuestCartMap(copy);
+      setGuestCart(copy);
+      return;
+    }
+
+    setCartBusySku(sku);
+    try {
+      const cart =
+        nextQty <= 0 ? await apiRemoveCartItem(sku) : await apiUpdateCartItem(sku, nextQty);
+      setServerCartItems(cart.items);
+      setServerPricing(cart.pricing_summary);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not update cart");
+    } finally {
+      setCartBusySku(null);
+    }
+  };
+
+  const toggleWishlist = (sku: string) => {
+    const next = wishlist.includes(sku)
+      ? wishlist.filter((item) => item !== sku)
+      : [...wishlist, sku];
+    setStoredWishlist(next);
+  };
+
+  const handleContinueToCheckout = () => {
+    setCartOpen(false);
+    if (!accessToken) {
+      router.push("/signup?mode=signin&redirect=checkout");
+      return;
+    }
+    setCheckoutOpen(true);
+  };
+
+  const handleOrderSuccess = (orderId: string) => {
+    setServerCartItems([]);
+    setServerPricing(computeLocalPricing([]));
+    void loadProducts();
+    showToast(`Order ${orderId} confirmed!`);
   };
 
   return (
@@ -295,27 +506,22 @@ export function HomeStorefront() {
           <div className="relative aspect-[4/3.35] w-full overflow-hidden rounded-[28px] border border-white/22 bg-gradient-to-br from-white/[0.09] via-white/[0.04] to-white/[0.02] shadow-[0_0_65px_rgba(255,255,255,0.06),0_26px_60px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_55%_42%,rgba(255,255,255,0.09),transparent_65%)]" />
 
-            {/* Top-left floating glass sphere */}
             <div className="absolute left-[11%] top-[10%] w-9 sm:w-11">
               <OrbGraphic className="h-auto w-full" />
             </div>
 
-            {/* Top-right floating headphones */}
             <div className="absolute right-[10%] top-[6%] w-[44%] max-w-[235px]">
               <HeadphonesGraphic className="h-auto w-full" />
             </div>
 
-            {/* Bottom-left floating carry bag */}
             <div className="absolute bottom-[10%] left-[8%] w-[36%] max-w-[190px]">
               <CarryBagGraphic className="h-auto w-full" />
             </div>
 
-            {/* Bottom-right floating smartwatch */}
             <div className="absolute bottom-[4%] right-[12%] w-[33%] max-w-[175px]">
               <WatchGraphic className="h-auto w-full" />
             </div>
 
-            {/* Small lower orb accent */}
             <div className="absolute bottom-[4%] right-[16%] w-12 opacity-90 sm:w-14">
               <OrbGraphic className="h-auto w-full" />
             </div>
@@ -384,10 +590,30 @@ export function HomeStorefront() {
             )}
           </div>
 
-          {filteredProducts.length === 0 ? (
+          {productsLoading ? (
+            <div className="mt-5 grid gap-5 md:grid-cols-3">
+              {[1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-80 animate-pulse rounded-[24px] border border-white/12 bg-white/[0.03]"
+                />
+              ))}
+            </div>
+          ) : productsError ? (
+            <div className="mt-5 rounded-[24px] border border-red-400/25 bg-red-500/10 p-8 text-center">
+              <p className="text-sm text-red-200">{productsError}</p>
+              <button
+                type="button"
+                onClick={() => void loadProducts()}
+                className="mt-4 rounded-full border border-white/25 bg-white/[0.08] px-5 py-1.5 text-xs font-medium text-white hover:bg-white/[0.14]"
+              >
+                Retry connection
+              </button>
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="mt-5 rounded-[24px] border border-dashed border-white/18 bg-white/[0.02] p-10 text-center">
               <p className="text-sm text-zinc-300">
-                No products match &ldquo;{searchQuery.trim()}&rdquo;.
+                No products match {searchQuery.trim() ? `"${searchQuery.trim()}"` : "this filter"}.
               </p>
               <button
                 type="button"
@@ -403,42 +629,53 @@ export function HomeStorefront() {
           ) : (
             <div className="mt-5 grid gap-5 md:grid-cols-3">
               {filteredProducts.map((product) => {
-                const isSaved = wishlist.includes(product.id);
+                const isSaved = wishlist.includes(product.sku);
+                const outOfStock = product.stock <= 0;
+                const isBusy = cartBusySku === product.sku;
+
                 return (
                   <div
-                    key={product.id}
+                    key={product.product_id}
                     className="group flex flex-col rounded-[24px] border border-white/20 bg-gradient-to-b from-white/[0.065] via-white/[0.03] to-white/[0.015] p-5 shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition hover:border-white/35"
                   >
                     <div className="relative flex aspect-[4/3.1] items-center justify-center overflow-hidden rounded-[16px] border border-white/10 bg-white/[0.03]">
                       <button
                         type="button"
-                        onClick={() => toggleWishlist(product.id)}
-                        aria-label={`Save ${product.name}`}
+                        onClick={() => toggleWishlist(product.sku)}
+                        aria-label={`Save ${product.title}`}
                         className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/30 p-2 text-zinc-300 opacity-80 transition hover:text-white group-hover:opacity-100"
                       >
                         <Heart className={`h-3.5 w-3.5 ${isSaved ? "fill-white text-white" : ""}`} />
                       </button>
+                      {product.stock <= 5 && (
+                        <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/40 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                          {outOfStock ? "Out of stock" : `Only ${product.stock} left`}
+                        </span>
+                      )}
                       <ProductArt
                         category={product.category}
                         className="h-[72%] w-auto transition duration-500 group-hover:scale-105"
                       />
                     </div>
 
-                    <div className="mt-5">
-                      <h3 className="text-[15.5px] font-semibold text-white">{product.name}</h3>
-                      <p className="mt-1 text-[12.5px] text-zinc-400">{product.subtitle}</p>
+                    <div className="mt-5 flex-1">
+                      <h3 className="text-[15.5px] font-semibold text-white">{product.title}</h3>
+                      <p className="mt-1 text-[12.5px] text-zinc-400">
+                        {product.subtitle || `SKU: ${product.sku}`}
+                      </p>
                     </div>
 
                     <div className="mt-5 flex items-center justify-between pt-1">
                       <span className="text-[15px] font-semibold text-white">
-                        {formatInr(product.priceInr)}
+                        {formatInr(product.unit_price)}
                       </span>
                       <button
                         type="button"
-                        onClick={() => addToCart(product)}
-                        className="rounded-full border border-white/22 bg-white/[0.06] px-4 py-1.5 text-[12px] font-medium text-white transition hover:border-white hover:bg-white hover:text-zinc-950"
+                        disabled={outOfStock || isBusy}
+                        onClick={() => void addToCart(product)}
+                        className="rounded-full border border-white/22 bg-white/[0.06] px-4 py-1.5 text-[12px] font-medium text-white transition hover:border-white hover:bg-white hover:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-45"
                       >
-                        Add to cart
+                        {outOfStock ? "Sold out" : isBusy ? "Adding..." : "Add to cart"}
                       </button>
                     </div>
                   </div>
@@ -473,71 +710,108 @@ export function HomeStorefront() {
             ) : (
               <>
                 <div className="flex-1 space-y-4 overflow-y-auto py-5">
-                  {cartItems.map(({ product, qty }) => (
-                    <div
-                      key={product.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/[0.04]">
-                          <ProductArt category={product.category} className="h-11 w-auto" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-white">{product.name}</p>
-                          <p className="text-xs text-zinc-400">{formatInr(product.priceInr)}</p>
-                        </div>
-                      </div>
+                  {cartItems.map((item) => {
+                    const product = products.find((p) => p.sku === item.sku);
+                    const category = product?.category ?? "accessories";
+                    const busy = cartBusySku === item.sku;
 
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center rounded-full border border-white/15 bg-white/[0.04]">
+                    return (
+                      <div
+                        key={item.sku}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/[0.04]">
+                            <ProductArt category={category} className="h-11 w-auto" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-white">{item.title}</p>
+                            <p className="text-xs text-zinc-400">{formatInr(item.unit_price)}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center rounded-full border border-white/15 bg-white/[0.04]">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void updateCartQty(item.sku, -1)}
+                              className="p-1.5 text-zinc-300 hover:text-white disabled:opacity-40"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="w-6 text-center text-xs font-medium">{item.quantity}</span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void updateCartQty(item.sku, 1)}
+                              className="p-1.5 text-zinc-300 hover:text-white disabled:opacity-40"
+                              aria-label="Increase quantity"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, -1)}
-                            className="p-1.5 text-zinc-300 hover:text-white"
-                            aria-label="Decrease quantity"
+                            disabled={busy}
+                            onClick={() => void updateCartQty(item.sku, -item.quantity)}
+                            className="p-1.5 text-zinc-500 hover:text-red-400 disabled:opacity-40"
+                            aria-label="Remove item"
                           >
-                            <Minus className="h-3 w-3" />
-                          </button>
-                          <span className="w-6 text-center text-xs font-medium">{qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(product.id, 1)}
-                            className="p-1.5 text-zinc-300 hover:text-white"
-                            aria-label="Increase quantity"
-                          >
-                            <Plus className="h-3 w-3" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(product.id, -qty)}
-                          className="p-1.5 text-zinc-500 hover:text-red-400"
-                          aria-label="Remove item"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                <div className="border-t border-white/10 pt-4">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-zinc-400">Subtotal</span>
-                    <span className="text-base font-semibold text-white">{formatInr(cartSubtotal)}</span>
+                <div className="space-y-2 border-t border-white/10 pt-4">
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span>Subtotal</span>
+                    <span className="text-zinc-200">{formatInr(cartPricing.subtotal)}</span>
                   </div>
-                  <Link
-                    href="/signup"
-                    onClick={() => setCartOpen(false)}
-                    className="mt-4 flex w-full items-center justify-center rounded-full bg-gradient-to-b from-white via-zinc-100 to-zinc-300 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_24px_rgba(255,255,255,0.22)]"
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span>Estimated GST (18%)</span>
+                    <span className="text-zinc-200">{formatInr(cartPricing.gst_amount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span>Shipping</span>
+                    <span className="text-zinc-200">
+                      {cartPricing.shipping_fee === 0 ? "Free" : formatInr(cartPricing.shipping_fee)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-white/10 pt-2 text-sm">
+                    <span className="text-zinc-300">Estimated Total</span>
+                    <span className="text-base font-semibold text-white">
+                      {formatInr(cartPricing.grand_total)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleContinueToCheckout}
+                    className="mt-3 flex w-full items-center justify-center rounded-full bg-gradient-to-b from-white via-zinc-100 to-zinc-300 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_24px_rgba(255,255,255,0.22)] transition hover:brightness-105"
                   >
-                    Continue to checkout
-                  </Link>
+                    {accessToken ? "Continue to checkout" : "Sign in to checkout"}
+                  </button>
                 </div>
               </>
             )}
           </div>
         </div>
+      )}
+
+      {/* Checkout Modal */}
+      {checkoutOpen && (
+        <CheckoutModal
+          open={checkoutOpen}
+          items={cartItems}
+          initialPricing={cartPricing}
+          defaultAddress={defaultShippingAddress}
+          onClose={() => setCheckoutOpen(false)}
+          onOrderSuccess={handleOrderSuccess}
+        />
       )}
 
       {/* Toast Notification */}
@@ -549,4 +823,3 @@ export function HomeStorefront() {
     </div>
   );
 }
-

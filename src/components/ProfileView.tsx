@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  ApiError,
+  BackendOrder,
+  apiCancelOrder,
+  apiGetMe,
+  apiListOrders,
+} from "@/lib/api";
 import {
   clearStoredAuthUser,
   getServerAuthSnapshot,
@@ -10,6 +17,15 @@ import {
   setStoredAuthUser,
   subscribeAuthUser,
 } from "@/lib/auth-state";
+import {
+  AddressItem,
+  getServerAddressesSnapshot,
+  getServerWishlistSnapshot,
+  getStoredAddresses,
+  getStoredWishlist,
+  setStoredAddresses,
+  subscribePrefs,
+} from "@/lib/store-prefs";
 import {
   ArrowLeft,
   Box,
@@ -25,60 +41,29 @@ import {
 
 type ProfileTab = "info" | "addresses" | "orders" | "signout";
 
-interface AddressItem {
-  id: string;
-  label: string;
-  recipient: string;
-  line1: string;
-  cityLine: string;
-  phone: string;
-  isDefault: boolean;
+function formatInr(amount: number) {
+  return `₹${amount.toLocaleString("en-IN")}`;
 }
 
-const INITIAL_ADDRESSES: AddressItem[] = [
-  {
-    id: "addr-1",
-    label: "Home",
-    recipient: "Alex Rivera",
-    line1: "42 Indiranagar 100 Feet Rd, Apt 5B",
-    cityLine: "Bengaluru, KA 560038",
-    phone: "+91 98•••• ••210",
-    isDefault: true,
-  },
-  {
-    id: "addr-2",
-    label: "Studio",
-    recipient: "Alex Rivera",
-    line1: "18 Koramangala 4th Block, Tech Park",
-    cityLine: "Bengaluru, KA 560034",
-    phone: "+91 98•••• ••210",
-    isDefault: false,
-  },
-];
+function formatOrderDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
-const RECENT_ORDERS = [
-  {
-    id: "NKT-84920",
-    item: "NKT Studio headphones",
-    date: "26 Nov 2026",
-    total: "₹4,999",
-    status: "In Transit",
-  },
-  {
-    id: "NKT-84315",
-    item: "NKT Watch",
-    date: "21 Nov 2026",
-    total: "₹6,499",
-    status: "In Transit",
-  },
-  {
-    id: "NKT-81004",
-    item: "NKT Carry bag",
-    date: "04 Nov 2026",
-    total: "₹1,999",
-    status: "Delivered",
-  },
-];
+function getOrderStatusStyle(status: string) {
+  if (status === "delivered") {
+    return "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
+  }
+  if (status === "cancelled") {
+    return "border border-rose-500/30 bg-rose-500/10 text-rose-300";
+  }
+  return "border border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
+}
 
 function AvatarPortrait() {
   return (
@@ -103,48 +88,112 @@ function AvatarPortrait() {
       </defs>
 
       <rect width="120" height="120" fill="url(#avatarBg)" />
-      {/* Shoulders & knit collar */}
       <path d="M18 120 C22 92, 42 84, 60 84 C78 84, 98 92, 102 120 Z" fill="url(#jacketTone)" />
       <path d="M44 86 L60 105 L76 86" fill="#0d0e14" />
-      {/* Neck */}
       <rect x="50" y="68" width="20" height="22" rx="8" fill="#b47c5b" />
-      {/* Face */}
       <path d="M39 48 C39 30, 81 30, 81 48 C81 69, 71 79, 60 79 C49 79, 39 69, 39 48 Z" fill="url(#skinTone)" />
-      {/* Hair */}
       <path
         d="M37 46 C35 28, 48 16, 62 18 C75 16, 86 27, 83 47 C80 35, 72 30, 60 31 C48 30, 41 36, 37 46 Z"
         fill="url(#hairTone)"
       />
-      {/* Subtle brows & eyes */}
       <path d="M45 47 Q50 45 55 47" stroke="#241811" strokeWidth="2" strokeLinecap="round" fill="none" />
       <path d="M65 47 Q70 45 75 47" stroke="#241811" strokeWidth="2" strokeLinecap="round" fill="none" />
       <circle cx="50" cy="51" r="2" fill="#1b1410" />
       <circle cx="70" cy="51" r="2" fill="#1b1410" />
-      {/* Nose & mouth */}
       <path d="M60 51 L59 61 L62 62" stroke="#996447" strokeWidth="1.5" strokeLinecap="round" fill="none" />
       <path d="M53 68 Q60 71 67 68" stroke="#7c4b34" strokeWidth="1.8" strokeLinecap="round" fill="none" />
     </svg>
   );
 }
 
-export function ProfileView() {
+export function ProfileView({ initialTab }: { initialTab?: ProfileTab }) {
   const router = useRouter();
   const storedUser = useSyncExternalStore(
     subscribeAuthUser,
     getStoredAuthUser,
     getServerAuthSnapshot
   );
-  const [activeTab, setActiveTab] = useState<ProfileTab>("signout");
+  const wishlist = useSyncExternalStore(
+    subscribePrefs,
+    getStoredWishlist,
+    getServerWishlistSnapshot
+  );
+  const addresses = useSyncExternalStore(
+    subscribePrefs,
+    getStoredAddresses,
+    getServerAddressesSnapshot
+  );
+
+  const [activeTab, setActiveTab] = useState<ProfileTab>(initialTab ?? "orders");
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftEmail, setDraftEmail] = useState<string | null>(null);
   const [phone, setPhone] = useState("+91 98•••• ••210");
   const [editingProfile, setEditingProfile] = useState(false);
-  const [addresses, setAddresses] = useState<AddressItem[]>(INITIAL_ADDRESSES);
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [newAddrLabel, setNewAddrLabel] = useState("");
+  const [newAddrLine1, setNewAddrLine1] = useState("");
+  const [newAddrCity, setNewAddrCity] = useState("");
+  const [newAddrPhone, setNewAddrPhone] = useState("");
+  const [orders, setOrders] = useState<BackendOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
-  const name = draftName ?? storedUser?.name ?? "Alex Rivera";
-  const email = draftEmail ?? storedUser?.email ?? "alex.rivera@example.com";
+  const accessToken = storedUser?.accessToken;
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setOrdersLoading(true);
+      setOrdersError(null);
+    });
+
+    Promise.all([apiGetMe(accessToken), apiListOrders()])
+      .then(([me, orderRes]) => {
+        if (!active) return;
+        const current = getStoredAuthUser();
+        if (
+          current &&
+          (current.name !== me.name ||
+            current.email !== me.email ||
+            current.user_id !== me.user_id ||
+            current.role !== me.role)
+        ) {
+          setStoredAuthUser({ ...me, accessToken: current.accessToken });
+        }
+        setOrders([...orderRes.results].reverse());
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof ApiError) {
+          setOrdersError(err.message);
+        } else {
+          setOrdersError("Could not load orders from store-backend.");
+        }
+      })
+      .finally(() => {
+        if (active) setOrdersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
+
+  const name = draftName ?? storedUser?.name ?? "NKT Member";
+  const email = draftEmail ?? storedUser?.email ?? "";
+
+  const activeOrderCount = orders.filter(
+    (o) => o.status !== "delivered" && o.status !== "cancelled"
+  ).length;
+  const rewardPoints = orders
+    .filter((o) => o.status !== "cancelled")
+    .reduce((sum, o) => sum + Math.floor(o.pricing_summary.grand_total / 10), 100);
 
   const flashStatus = (msg: string) => {
     setStatusMessage(msg);
@@ -155,9 +204,11 @@ export function ProfileView() {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!storedUser) return;
     setStoredAuthUser({
-      name: name.trim() || "Alex Rivera",
-      email: email.trim() || "alex.rivera@example.com",
+      ...storedUser,
+      name: name.trim() || storedUser.name,
+      email: email.trim() || storedUser.email,
     });
     setDraftName(null);
     setDraftEmail(null);
@@ -166,20 +217,85 @@ export function ProfileView() {
   };
 
   const handleSetDefaultAddress = (id: string) => {
-    setAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === id })));
+    setStoredAddresses(addresses.map((a) => ({ ...a, isDefault: a.id === id })));
     flashStatus("Default delivery address updated");
+  };
+
+  const handleAddAddress = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAddrLabel.trim() || !newAddrLine1.trim() || !newAddrCity.trim()) return;
+    const item: AddressItem = {
+      id: `addr-${Date.now()}`,
+      label: newAddrLabel.trim(),
+      recipient: name,
+      line1: newAddrLine1.trim(),
+      cityLine: newAddrCity.trim(),
+      phone: newAddrPhone.trim() || phone,
+      isDefault: false,
+    };
+    setStoredAddresses([...addresses, item]);
+    setNewAddrLabel("");
+    setNewAddrLine1("");
+    setNewAddrCity("");
+    setNewAddrPhone("");
+    setAddingAddress(false);
+    flashStatus("Address saved for checkout");
+  };
+
+  const handleCancelOrder = async (orderId: string) => {
+    setCancellingId(orderId);
+    try {
+      const updated = await apiCancelOrder(orderId);
+      setOrders((prev) => prev.map((o) => (o.order_id === orderId ? updated : o)));
+      flashStatus(`Order ${orderId} cancelled`);
+    } catch (err) {
+      flashStatus(err instanceof ApiError ? err.message : "Unable to cancel order");
+    } finally {
+      setCancellingId(null);
+    }
   };
 
   const handleConfirmSignOut = async () => {
     setSigningOut(true);
     clearStoredAuthUser();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 250));
     router.push("/signup?mode=signin");
   };
 
+  if (!storedUser) {
+    return (
+      <main className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#08090e] px-4 py-10 sm:px-6">
+        <div className="pointer-events-none absolute -left-24 top-12 h-80 w-80 rounded-full bg-cyan-500/10 blur-[120px]" />
+        <div className="pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-purple-600/12 blur-[130px]" />
+
+        <div className="relative z-10 w-full max-w-[460px] rounded-[24px] bg-gradient-to-br from-cyan-400/55 via-slate-500/25 to-purple-500/55 p-[1px] shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
+          <div className="rounded-[23px] bg-[#11131d]/95 p-8 text-center backdrop-blur-2xl">
+            <h1 className="text-2xl font-bold text-white">Sign in to view your profile</h1>
+            <p className="mt-2 text-sm text-zinc-400">
+              Access your NKT account details, saved delivery addresses, and live order history.
+            </p>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href="/signup?mode=signin"
+                className="flex-1 rounded-full bg-gradient-to-b from-white via-zinc-100 to-zinc-300 py-3 text-sm font-semibold text-zinc-950"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/"
+                className="flex-1 rounded-full border border-white/20 bg-white/[0.05] py-3 text-sm font-medium text-white hover:bg-white/[0.1]"
+              >
+                Back to store
+              </Link>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#08090e] px-4 py-10 sm:px-6">
-      {/* Subtle cyan/violet ambient glows matching reference */}
       <div className="pointer-events-none absolute -left-24 top-12 h-80 w-80 rounded-full bg-cyan-500/10 blur-[120px]" />
       <div className="pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-purple-600/12 blur-[130px]" />
 
@@ -197,7 +313,6 @@ export function ProfileView() {
           </Link>
         </div>
 
-        {/* Gradient-bordered main dark profile shell */}
         <div className="rounded-[24px] bg-gradient-to-br from-cyan-400/55 via-slate-500/25 to-purple-500/55 p-[1px] shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
           <div className="rounded-[23px] bg-[#11131d]/95 p-6 backdrop-blur-2xl sm:p-8">
             {/* Profile Header */}
@@ -213,8 +328,8 @@ export function ProfileView() {
                   <h1 className="text-[26px] font-bold tracking-tight text-white sm:text-[28px]">
                     {name}
                   </h1>
-                  <span className="rounded-full border border-amber-500/45 bg-amber-500/10 px-3 py-0.5 text-[12px] font-medium text-amber-400">
-                    VIP Member
+                  <span className="rounded-full border border-amber-500/45 bg-amber-500/10 px-3 py-0.5 text-[12px] font-medium capitalize text-amber-400">
+                    {storedUser.role}
                   </span>
                 </div>
 
@@ -250,11 +365,15 @@ export function ProfileView() {
                   <Box className="h-4 w-4 text-zinc-400" />
                 </div>
                 <div className="mt-3 flex items-center gap-3">
-                  <span className="text-[26px] font-bold leading-none text-white">2</span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-300">
-                    <Truck className="h-3 w-3" />
-                    In Transit
+                  <span className="text-[26px] font-bold leading-none text-white">
+                    {activeOrderCount}
                   </span>
+                  {activeOrderCount > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-300">
+                      <Truck className="h-3 w-3" />
+                      Active
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -264,7 +383,9 @@ export function ProfileView() {
                   <Heart className="h-4 w-4 text-zinc-400" />
                 </div>
                 <div className="mt-3">
-                  <span className="text-[26px] font-bold leading-none text-white">14</span>
+                  <span className="text-[26px] font-bold leading-none text-white">
+                    {wishlist.length}
+                  </span>
                 </div>
               </div>
 
@@ -274,7 +395,9 @@ export function ProfileView() {
                   <CircleDollarSign className="h-4 w-4 text-zinc-400" />
                 </div>
                 <div className="mt-3">
-                  <span className="text-[26px] font-bold leading-none text-white">2,450</span>
+                  <span className="text-[26px] font-bold leading-none text-white">
+                    {rewardPoints.toLocaleString("en-IN")}
+                  </span>
                 </div>
               </div>
             </div>
@@ -299,7 +422,7 @@ export function ProfileView() {
                 className={`flex-1 rounded-lg px-3 py-2 text-[13px] font-medium transition ${
                   activeTab === "addresses"
                     ? "bg-white/[0.09] text-white"
-                    : "text-zinc-200 hover:text-white"
+                    : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 Saved Addresses
@@ -341,7 +464,7 @@ export function ProfileView() {
                     Sign out of your account?
                   </h2>
                   <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-zinc-400">
-                    Your cart items and VIP rewards will remain safely synced for your next visit.
+                    Your cart items and orders remain saved in store-backend for your next visit.
                   </p>
 
                   <div className="mt-6 flex items-center justify-center gap-3">
@@ -412,9 +535,9 @@ export function ProfileView() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-zinc-400">Membership Tier</label>
+                      <label className="mb-1 block text-xs text-zinc-400">Account ID</label>
                       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-sm font-medium text-amber-300">
-                        VIP Member &bull; 2,450 pts
+                        {storedUser.user_id || "member"} &bull; {rewardPoints.toLocaleString("en-IN")} pts
                       </div>
                     </div>
                   </div>
@@ -449,13 +572,56 @@ export function ProfileView() {
                     <h2 className="text-base font-semibold text-white">Saved Addresses</h2>
                     <button
                       type="button"
-                      onClick={() => flashStatus("Address synced with checkout")}
+                      onClick={() => setAddingAddress((prev) => !prev)}
                       className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.1]"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Add Address
+                      {addingAddress ? "Close" : "Add Address"}
                     </button>
                   </div>
+
+                  {addingAddress && (
+                    <form
+                      onSubmit={handleAddAddress}
+                      className="grid gap-3 rounded-xl border border-white/15 bg-white/[0.03] p-4 sm:grid-cols-2"
+                    >
+                      <input
+                        required
+                        value={newAddrLabel}
+                        onChange={(e) => setNewAddrLabel(e.target.value)}
+                        placeholder="Label (e.g. Office)"
+                        className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60"
+                      />
+                      <input
+                        value={newAddrPhone}
+                        onChange={(e) => setNewAddrPhone(e.target.value)}
+                        placeholder="Phone (+91 ...)"
+                        className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60"
+                      />
+                      <input
+                        required
+                        value={newAddrLine1}
+                        onChange={(e) => setNewAddrLine1(e.target.value)}
+                        placeholder="Street address"
+                        className="sm:col-span-2 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60"
+                      />
+                      <input
+                        required
+                        value={newAddrCity}
+                        onChange={(e) => setNewAddrCity(e.target.value)}
+                        placeholder="City, State, PIN"
+                        className="sm:col-span-2 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60"
+                      />
+                      <div className="sm:col-span-2 flex justify-end">
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-gradient-to-r from-cyan-400 to-purple-500 px-4 py-1.5 text-xs font-semibold text-zinc-950"
+                        >
+                          Save Address
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     {addresses.map((addr) => (
@@ -497,34 +663,79 @@ export function ProfileView() {
 
               {activeTab === "orders" && (
                 <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
-                  <h2 className="text-base font-semibold text-white">Recent Orders</h2>
-                  <div className="space-y-2.5">
-                    {RECENT_ORDERS.map((order) => (
-                      <div
-                        key={order.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
-                      >
-                        <div>
-                          <p className="text-sm font-medium text-white">{order.item}</p>
-                          <p className="text-xs text-zinc-400">
-                            {order.id} &bull; {order.date}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              order.status === "In Transit"
-                                ? "border border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
-                                : "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                            }`}
-                          >
-                            {order.status}
-                          </span>
-                          <span className="text-sm font-semibold text-white">{order.total}</span>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-semibold text-white">Recent Orders</h2>
+                    <span className="text-xs text-zinc-400">{orders.length} total</span>
                   </div>
+
+                  {ordersLoading ? (
+                    <p className="py-6 text-center text-xs text-zinc-400">Loading your orders...</p>
+                  ) : ordersError ? (
+                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                      {ordersError}
+                    </p>
+                  ) : orders.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/12 p-6 text-center">
+                      <p className="text-xs text-zinc-400">You haven&apos;t placed any orders yet.</p>
+                      <Link
+                        href="/"
+                        className="mt-3 inline-block rounded-full border border-white/20 bg-white/[0.06] px-4 py-1.5 text-xs font-medium text-white hover:bg-white/[0.12]"
+                      >
+                        Browse products
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {orders.map((order) => {
+                        const summaryTitle = order.items
+                          .map((i) => (i.quantity > 1 ? `${i.title} × ${i.quantity}` : i.title))
+                          .join(", ");
+                        const canCancel =
+                          order.status !== "shipped" &&
+                          order.status !== "delivered" &&
+                          order.status !== "cancelled";
+
+                        return (
+                          <div
+                            key={order.order_id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium text-white">{summaryTitle}</p>
+                              <p className="text-xs text-zinc-400">
+                                {order.order_id} &bull; {formatOrderDate(order.created_at)}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                                Ship to: {order.shipping_address}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${getOrderStatusStyle(
+                                  order.status
+                                )}`}
+                              >
+                                {order.status}
+                              </span>
+                              <span className="text-sm font-semibold text-white">
+                                {formatInr(order.pricing_summary.grand_total)}
+                              </span>
+                              {canCancel && (
+                                <button
+                                  type="button"
+                                  disabled={cancellingId === order.order_id}
+                                  onClick={() => void handleCancelOrder(order.order_id)}
+                                  className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                                >
+                                  {cancellingId === order.order_id ? "Cancelling..." : "Cancel"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -534,4 +745,3 @@ export function ProfileView() {
     </main>
   );
 }
-
