@@ -34,10 +34,11 @@ function computePricing(items, couponCode = null) {
 
 exports.getCart = (req, res) => {
     const items = db.carts[req.user.user_id] || [];
+    const couponCode = req.query.coupon_code ? String(req.query.coupon_code).toUpperCase().trim() : null;
     res.status(200).json({
         user_id: req.user.user_id,
         items,
-        pricing_summary: computePricing(items)
+        pricing_summary: computePricing(items, couponCode)
     });
 };
 
@@ -83,6 +84,58 @@ exports.addCartItem = (req, res) => {
         user_id: req.user.user_id,
         items: cart,
         pricing_summary: computePricing(cart)
+    });
+};
+
+exports.updateCartItem = (req, res) => {
+    const { sku } = req.params;
+    const { quantity } = req.body;
+    if (!Number.isInteger(quantity) || quantity < 0) {
+        return res.status(400).json({
+            error: { code: "VALIDATION_ERROR", message: "Non-negative integer 'quantity' is required." }
+        });
+    }
+
+    if (!db.carts[req.user.user_id]) db.carts[req.user.user_id] = [];
+    const cart = db.carts[req.user.user_id];
+    const index = cart.findIndex((i) => i.sku === sku);
+    if (index === -1) {
+        return res.status(404).json({ error: { code: "ITEM_NOT_FOUND", message: "Item not in cart." } });
+    }
+
+    if (quantity === 0) {
+        cart.splice(index, 1);
+    } else {
+        const product = db.products.find((p) => p.sku === sku && p.status === "active");
+        if (!product) {
+            return res.status(404).json({ error: { code: "SKU_NOT_FOUND", message: "Product not found." } });
+        }
+        const stockInfo = getAvailableStock(sku);
+        if (quantity > stockInfo.available_stock) {
+            return res.status(409).json({
+                error: { code: "INSUFFICIENT_STOCK", message: `Only ${stockInfo.available_stock} units available.` }
+            });
+        }
+        cart[index].quantity = quantity;
+        cart[index].unit_price = product.unit_price;
+    }
+
+    res.status(200).json({
+        user_id: req.user.user_id,
+        items: cart,
+        pricing_summary: computePricing(cart)
+    });
+};
+
+exports.removeCartItem = (req, res) => {
+    const { sku } = req.params;
+    const cart = db.carts[req.user.user_id] || [];
+    db.carts[req.user.user_id] = cart.filter((i) => i.sku !== sku);
+
+    res.status(200).json({
+        user_id: req.user.user_id,
+        items: db.carts[req.user.user_id],
+        pricing_summary: computePricing(db.carts[req.user.user_id])
     });
 };
 
