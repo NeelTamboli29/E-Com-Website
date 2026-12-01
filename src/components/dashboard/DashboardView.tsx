@@ -447,7 +447,11 @@ export function DashboardView() {
       <div
         role="status"
         aria-live="polite"
-        className={`fixed bottom-4 z-30 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-white/10 bg-[#101628]/94 px-3.5 py-2 text-xs font-medium text-slate-200 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md sm:right-5 sm:bottom-5 sm:left-auto sm:translate-x-0 ${
+        className={`fixed bottom-4 z-30 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-white/10 bg-[#101628]/94 px-3.5 py-2 text-xs font-medium text-slate-200 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md sm:bottom-5 sm:left-auto sm:translate-x-0 ${
+          process.env.NODE_ENV === "development"
+            ? "sm:right-[72px]"
+            : "sm:right-5"
+        } ${
           toast
             ? "left-1/2 flex -translate-x-1/2"
             : "hidden sm:flex"
