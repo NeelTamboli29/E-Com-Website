@@ -61,4 +61,4 @@ exports.reserveStock = (req, res) => {
   });
 };
 
-exports.getAvailableStock = getAvailableStock;
+exports.getAvailableStock = getAvailableStock; 
