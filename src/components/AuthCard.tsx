@@ -7,14 +7,13 @@ import { AuthShell } from "@/components/AuthShell";
 import {
   AUTH_INPUT_BASE,
   AUTH_SUBMIT_BTN,
-  DEFAULT_USER,
   EMAIL_REGEX,
-  formatNameFromEmail,
   getInputBorderClass,
-  readSessionUser,
+  saveAuthToken,
   saveSessionUser,
   useToast,
 } from "@/components/authShared";
+import { ApiError, apiLogin } from "@/lib/api";
 
 type SignInView = "signin" | "forgot";
 
@@ -64,31 +63,29 @@ export function AuthCard() {
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isLoading || !validateForm()) return;
 
-    setIsLoading(true);
-    setTimeout(() => {
-      if (view === "signin") {
-        const normalizedEmail = email.trim();
-        const existing = readSessionUser();
-        const user =
-          existing && existing.email.toLowerCase() === normalizedEmail.toLowerCase()
-            ? existing
-            : {
-                name: formatNameFromEmail(normalizedEmail),
-                email: normalizedEmail,
-                role: DEFAULT_USER.role,
-              };
-        saveSessionUser(user);
-        router.push("/dashboard");
-        return;
-      }
-
-      setIsLoading(false);
+    if (view === "forgot") {
       showToast("Password reset link sent (frontend preview).");
-    }, 650);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const { token, user } = await apiLogin(email.trim(), password);
+      saveAuthToken(token);
+      saveSessionUser(user);
+      router.push("/dashboard");
+    } catch (error) {
+      setIsLoading(false);
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to sign in. Please try again.";
+      showToast(message);
+    }
   }
 
   const isSignIn = view === "signin";

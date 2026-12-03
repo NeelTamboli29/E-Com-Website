@@ -10,10 +10,12 @@ import {
   AUTH_SUBMIT_BTN,
   EMAIL_REGEX,
   getInputBorderClass,
+  saveAuthToken,
   saveSessionUser,
   useToast,
   type AssignedRole,
 } from "@/components/authShared";
+import { ApiError, apiRegister } from "@/lib/api";
 
 interface FieldErrors {
   fullName?: string;
@@ -70,19 +72,29 @@ export function CreateAccountCard() {
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isLoading || !validateForm()) return;
 
     setIsLoading(true);
-    setTimeout(() => {
-      saveSessionUser({
+    try {
+      const { token, user } = await apiRegister({
         name: fullName.trim(),
         email: email.trim(),
+        password,
         role,
       });
+      saveAuthToken(token);
+      saveSessionUser(user);
       router.push("/dashboard");
-    }, 650);
+    } catch (error) {
+      setIsLoading(false);
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to create account. Please try again.";
+      showToast(message);
+    }
   }
 
   return (

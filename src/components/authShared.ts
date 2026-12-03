@@ -33,6 +33,7 @@ export const ASSIGNED_ROLES = [
 export type AssignedRole = (typeof ASSIGNED_ROLES)[number];
 
 const SESSION_STORAGE_KEY = "vortex_admin_user";
+const AUTH_TOKEN_STORAGE_KEY = "vortex_admin_token";
 
 export function formatNameFromEmail(email: string): string {
   const local = email.split("@")[0] ?? "";
@@ -40,6 +41,22 @@ export function formatNameFromEmail(email: string): string {
   if (!cleaned) return DEFAULT_USER.name;
   const firstWord = cleaned.split(/\s+/)[0] ?? DEFAULT_USER.name;
   return firstWord.charAt(0).toUpperCase() + firstWord.slice(1);
+}
+
+export function saveAuthToken(token: string): void {
+  try {
+    window.sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage errors in restricted browsing contexts.
+  }
+}
+
+export function readAuthToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function saveSessionUser(user: SessionUser): void {
@@ -75,6 +92,7 @@ export function readSessionUser(): SessionUser | null {
 export function clearSessionUser(): void {
   try {
     window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
     // Ignore storage errors.
   }

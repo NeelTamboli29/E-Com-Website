@@ -22,6 +22,17 @@ export function PlusSquareIcon(props: IconProps) {
   );
 }
 
+export function CategoryGridIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <rect x="3.5" y="3.5" width="5.25" height="5.25" rx="1.2" />
+      <rect x="11.25" y="3.5" width="5.25" height="5.25" rx="1.2" />
+      <rect x="3.5" y="11.25" width="5.25" height="5.25" rx="1.2" />
+      <rect x="11.25" y="11.25" width="5.25" height="5.25" rx="1.2" />
+    </svg>
+  );
+}
+
 export function CloseIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>

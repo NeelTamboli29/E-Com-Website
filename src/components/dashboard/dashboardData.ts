@@ -1,4 +1,4 @@
-export type NavId = "dashboard" | "add-product";
+export type NavId = "dashboard" | "add-product" | "categories";
 
 export interface NavItem {
   id: NavId;
@@ -16,6 +16,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: "dashboard", label: "Dashboard & Analytics" },
       { id: "add-product", label: "Add New Product" },
+      { id: "categories", label: "Categories" },
     ],
   },
 ];
@@ -213,13 +214,55 @@ export const REALTIME_ALERTS: AlertItem[] = [
   },
 ];
 
-export const PRODUCT_CATEGORIES = [
-  "Wearables",
-  "Audio",
-  "Accessories",
-  "Smart Home",
-  "Apparel",
-] as const;
+export const CATEGORY_STATUSES = ["Active", "Hidden"] as const;
+
+export type CategoryStatus = (typeof CATEGORY_STATUSES)[number];
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  status: CategoryStatus;
+}
+
+export const INITIAL_CATEGORIES: CategoryItem[] = [
+  {
+    id: "cat-1",
+    name: "Wearables",
+    slug: "wearables",
+    description: "Smartwatches, fitness trackers, and bands.",
+    status: "Active",
+  },
+  {
+    id: "cat-2",
+    name: "Audio",
+    slug: "audio",
+    description: "Headphones, ANC earbuds, and portable speakers.",
+    status: "Active",
+  },
+  {
+    id: "cat-3",
+    name: "Accessories",
+    slug: "accessories",
+    description: "Chargers, cables, cases, and mounts.",
+    status: "Active",
+  },
+  {
+    id: "cat-4",
+    name: "Smart Home",
+    slug: "smart-home",
+    description: "Connected lighting, hubs, and sensors.",
+    status: "Active",
+  },
+  {
+    id: "cat-5",
+    name: "Apparel",
+    slug: "apparel",
+    description: "Technical outerwear and everyday store merch.",
+    status: "Active",
+  },
+];
 
 export const PRODUCT_STATUSES = ["Active", "Draft", "Out of Stock"] as const;
 
@@ -228,7 +271,6 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export interface ProductItem {
   id: string;
   name: string;
-  sku: string;
   category: string;
   price: number;
   stock: number;
@@ -240,7 +282,6 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
   {
     id: "prod-1",
     name: "Vortex Watch Series 4",
-    sku: "VTX-WCH-404",
     category: "Wearables",
     price: 299,
     stock: 4,
@@ -250,7 +291,6 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
   {
     id: "prod-2",
     name: "Pulse ANC Studio Buds",
-    sku: "VTX-AUD-219",
     category: "Audio",
     price: 149,
     stock: 38,

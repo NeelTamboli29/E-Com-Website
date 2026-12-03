@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   AUTH_INPUT_BASE,
   AUTH_SUBMIT_BTN,
   getInputBorderClass,
 } from "@/components/authShared";
 import {
-  PRODUCT_CATEGORIES,
   PRODUCT_STATUSES,
   type ProductItem,
   type ProductStatus,
@@ -15,14 +14,14 @@ import {
 
 interface AddNewProductViewProps {
   products: ProductItem[];
+  categories: string[];
   searchQuery: string;
-  onAddProduct: (product: ProductItem) => void;
+  onAddProduct: (product: Omit<ProductItem, "id">) => Promise<boolean>;
   onBackToDashboard: () => void;
 }
 
 interface ProductFormErrors {
   name?: string;
-  sku?: string;
   price?: string;
   stock?: string;
 }
@@ -35,18 +34,25 @@ const STATUS_BADGE_CLASSES: Record<ProductStatus, string> = {
 
 export function AddNewProductView({
   products,
+  categories,
   searchQuery,
   onAddProduct,
   onBackToDashboard,
 }: AddNewProductViewProps) {
   const [name, setName] = useState("");
-  const [sku, setSku] = useState("");
-  const [category, setCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(categories[0] ?? "");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
   const [status, setStatus] = useState<ProductStatus>("Active");
   const [description, setDescription] = useState("");
   const [errors, setErrors] = useState<ProductFormErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (categories.length > 0 && !categories.includes(category)) {
+      setCategory(categories[0]);
+    }
+  }, [categories, category]);
 
   function clearFieldError(field: keyof ProductFormErrors) {
     setErrors((prev) => {
@@ -59,8 +65,7 @@ export function AddNewProductView({
 
   function resetForm() {
     setName("");
-    setSku("");
-    setCategory(PRODUCT_CATEGORIES[0]);
+    setCategory(categories[0] ?? "");
     setPrice("");
     setStock("");
     setStatus("Active");
@@ -68,19 +73,17 @@ export function AddNewProductView({
     setErrors({});
   }
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const nextErrors: ProductFormErrors = {};
     const trimmedName = name.trim();
-    const trimmedSku = sku.trim().toUpperCase();
     const parsedPrice = Number(price);
     const parsedStock = Number(stock);
 
     if (!trimmedName) {
       nextErrors.name = "Product name is required.";
-    }
-    if (!trimmedSku) {
-      nextErrors.sku = "SKU is required.";
     }
     if (!price.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
       nextErrors.price = "Enter a valid price greater than 0.";
@@ -98,27 +101,31 @@ export function AddNewProductView({
       return;
     }
 
-    onAddProduct({
-      id: `prod-${Date.now()}`,
-      name: trimmedName,
-      sku: trimmedSku,
-      category,
-      price: parsedPrice,
-      stock: parsedStock,
-      status,
-      description: description.trim() || "Added from Store Control Panel.",
-    });
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      const ok = await onAddProduct({
+        name: trimmedName,
+        category,
+        price: parsedPrice,
+        stock: parsedStock,
+        status,
+        description: description.trim() || "Added from Store Control Panel.",
+      });
+      if (ok) {
+        resetForm();
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredProducts = normalizedQuery
     ? products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(normalizedQuery) ||
-          p.sku.toLowerCase().includes(normalizedQuery) ||
-          p.category.toLowerCase().includes(normalizedQuery)
-      )
+      (p) =>
+        p.name.toLowerCase().includes(normalizedQuery) ||
+        p.category.toLowerCase().includes(normalizedQuery)
+    )
     : products;
 
   return (
@@ -129,8 +136,8 @@ export function AddNewProductView({
             Add New Product
           </h1>
           <p className="mt-1 text-xs text-slate-400 sm:text-[13px]">
-            Create a storefront listing with SKU, pricing, inventory stock, and
-            status
+            Create a storefront listing with category, pricing, inventory stock,
+            and status
           </p>
         </div>
 
@@ -154,58 +161,30 @@ export function AddNewProductView({
           </p>
 
           <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col">
-                <label
-                  htmlFor="product-name"
-                  className="mb-2 text-[12.5px] font-medium text-slate-200"
-                >
-                  Product Name
-                </label>
-                <input
-                  id="product-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    clearFieldError("name");
-                  }}
-                  placeholder="Vortex Studio Headphones"
-                  aria-invalid={Boolean(errors.name)}
-                  className={`${AUTH_INPUT_BASE} ${getInputBorderClass(Boolean(errors.name))}`}
-                />
-                {errors.name && (
-                  <span role="alert" className="mt-1.5 text-xs text-rose-400">
-                    {errors.name}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col">
-                <label
-                  htmlFor="product-sku"
-                  className="mb-2 text-[12.5px] font-medium text-slate-200"
-                >
-                  SKU Code
-                </label>
-                <input
-                  id="product-sku"
-                  type="text"
-                  value={sku}
-                  onChange={(e) => {
-                    setSku(e.target.value);
-                    clearFieldError("sku");
-                  }}
-                  placeholder="VTX-AUD-501"
-                  aria-invalid={Boolean(errors.sku)}
-                  className={`${AUTH_INPUT_BASE} uppercase ${getInputBorderClass(Boolean(errors.sku))}`}
-                />
-                {errors.sku && (
-                  <span role="alert" className="mt-1.5 text-xs text-rose-400">
-                    {errors.sku}
-                  </span>
-                )}
-              </div>
+            <div className="flex flex-col">
+              <label
+                htmlFor="product-name"
+                className="mb-2 text-[12.5px] font-medium text-slate-200"
+              >
+                Product Name
+              </label>
+              <input
+                id="product-name"
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
+                placeholder="Vortex Studio Headphones"
+                aria-invalid={Boolean(errors.name)}
+                className={`${AUTH_INPUT_BASE} ${getInputBorderClass(Boolean(errors.name))}`}
+              />
+              {errors.name && (
+                <span role="alert" className="mt-1.5 text-xs text-rose-400">
+                  {errors.name}
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -222,7 +201,7 @@ export function AddNewProductView({
                   onChange={(e) => setCategory(e.target.value)}
                   className={`${AUTH_INPUT_BASE} cursor-pointer ${getInputBorderClass(false)}`}
                 >
-                  {PRODUCT_CATEGORIES.map((item) => (
+                  {categories.map((item) => (
                     <option
                       key={item}
                       value={item}
@@ -343,9 +322,10 @@ export function AddNewProductView({
               </button>
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className={`${AUTH_SUBMIT_BTN} mt-0 h-10 w-auto px-5`}
               >
-                + Publish Product
+                {isSubmitting ? "Saving..." : "+ Add Product"}
               </button>
             </div>
           </form>
@@ -374,7 +354,7 @@ export function AddNewProductView({
                         {item.name}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        {item.sku} • {item.category}
+                        {item.category}
                       </p>
                     </div>
                     <span

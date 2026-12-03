@@ -15,7 +15,7 @@ interface ProfileEditModalProps {
   open: boolean;
   user: SessionUser;
   onClose: () => void;
-  onSave: (updated: SessionUser) => void;
+  onSave: (updated: SessionUser) => Promise<boolean> | boolean;
 }
 
 interface ProfileErrors {
@@ -33,6 +33,7 @@ export function ProfileEditModal({
   const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState(user.role);
   const [errors, setErrors] = useState<ProfileErrors>({});
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +41,7 @@ export function ProfileEditModal({
     setEmail(user.email);
     setRole(user.role);
     setErrors({});
+    setIsSaving(false);
   }, [open, user]);
 
   if (!open) return null;
@@ -59,8 +61,10 @@ export function ProfileEditModal({
     });
   }
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isSaving) return;
+
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const nextErrors: ProfileErrors = {};
@@ -77,11 +81,16 @@ export function ProfileEditModal({
       return;
     }
 
-    onSave({
-      name: trimmedName,
-      email: trimmedEmail,
-      role: role.trim() || user.role,
-    });
+    setIsSaving(true);
+    try {
+      await onSave({
+        name: trimmedName,
+        email: trimmedEmail,
+        role: role.trim() || user.role,
+      });
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -226,8 +235,12 @@ export function ProfileEditModal({
             >
               Cancel
             </button>
-            <button type="submit" className={`${AUTH_SUBMIT_BTN} mt-0 h-10 w-auto px-5`}>
-              Save Changes
+            <button
+              type="submit"
+              disabled={isSaving}
+              className={`${AUTH_SUBMIT_BTN} mt-0 h-10 w-auto px-5`}
+            >
+              {isSaving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>

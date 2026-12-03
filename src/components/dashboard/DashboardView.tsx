@@ -5,13 +5,16 @@ import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "
 import {
   clearSessionUser,
   DEFAULT_USER,
+  readAuthToken,
   readSessionUser,
   saveSessionUser,
   useToast,
   type SessionUser,
 } from "@/components/authShared";
 import { AddNewProductView } from "@/components/dashboard/AddNewProductView";
+import { CategoriesView } from "@/components/dashboard/CategoriesView";
 import {
+  CategoryGridIcon,
   ChartBarIcon,
   LogOutIcon,
   MenuIcon,
@@ -23,17 +26,30 @@ import {
 import { ProfileEditModal } from "@/components/dashboard/ProfileEditModal";
 import { SalesTrendsChart } from "@/components/dashboard/SalesTrendsChart";
 import {
+  INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
   KPI_CARDS,
   NAV_SECTIONS,
   REALTIME_ALERTS,
+  type CategoryItem,
   type NavId,
   type ProductItem,
 } from "@/components/dashboard/dashboardData";
+import {
+  ApiError,
+  apiCreateCategory,
+  apiCreateProduct,
+  apiGetCategories,
+  apiGetMe,
+  apiGetProducts,
+  apiUpdateCategoryStatus,
+  apiUpdateProfile,
+} from "@/lib/api";
 
 const NAV_ICONS: Record<NavId, ComponentType<SVGProps<SVGSVGElement>>> = {
   dashboard: ChartBarIcon,
   "add-product": PlusSquareIcon,
+  categories: CategoryGridIcon,
 };
 
 const ALERT_DOT_CLASSES = {
@@ -49,6 +65,7 @@ export function DashboardView() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [products, setProducts] = useState<ProductItem[]>(INITIAL_PRODUCTS);
+  const [categories, setCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const { toast, showToast } = useToast();
 
@@ -57,6 +74,37 @@ export function DashboardView() {
     if (storedUser) {
       setUser(storedUser);
     }
+
+    let cancelled = false;
+    async function loadDashboardData() {
+      if (readAuthToken()) {
+        try {
+          const { user: freshUser } = await apiGetMe();
+          if (!cancelled) {
+            setUser(freshUser);
+            saveSessionUser(freshUser);
+          }
+        } catch {
+          // Keep cached session user if token check fails.
+        }
+      }
+
+      try {
+        const [{ categories: dbCategories }, { products: dbProducts }] =
+          await Promise.all([apiGetCategories(), apiGetProducts()]);
+        if (!cancelled) {
+          setCategories(dbCategories);
+          setProducts(dbProducts);
+        }
+      } catch {
+        // Keep initial preview data if backend is offline.
+      }
+    }
+
+    void loadDashboardData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const firstName = user.name.trim().split(/\s+/)[0] || DEFAULT_USER.name;
@@ -85,17 +133,85 @@ export function DashboardView() {
     setProfileModalOpen(true);
   }
 
-  function handleProfileSave(updatedUser: SessionUser) {
-    setUser(updatedUser);
-    saveSessionUser(updatedUser);
-    setProfileModalOpen(false);
-    showToast("Profile updated.");
+  async function handleProfileSave(updatedUser: SessionUser): Promise<boolean> {
+    try {
+      const { user: savedUser } = await apiUpdateProfile(updatedUser);
+      setUser(savedUser);
+      saveSessionUser(savedUser);
+      setProfileModalOpen(false);
+      showToast("Profile updated.");
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to update profile.";
+      showToast(message);
+      return false;
+    }
   }
 
-  function handleAddProduct(newProduct: ProductItem) {
-    setProducts((prev) => [newProduct, ...prev]);
-    showToast(`${newProduct.name} added to catalog.`);
+  async function handleAddProduct(
+    newProduct: Omit<ProductItem, "id">
+  ): Promise<boolean> {
+    try {
+      const { product } = await apiCreateProduct(newProduct);
+      setProducts((prev) => [product, ...prev]);
+      showToast(`${product.name} added to catalog.`);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError ? error.message : "Unable to add product.";
+      showToast(message);
+      return false;
+    }
   }
+
+  async function handleAddCategory(
+    newCategory: Omit<CategoryItem, "id">
+  ): Promise<boolean> {
+    try {
+      const { category } = await apiCreateCategory(newCategory);
+      setCategories((prev) => [category, ...prev]);
+      showToast(`${category.name} category created.`);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to create category.";
+      showToast(message);
+      return false;
+    }
+  }
+
+  async function handleToggleCategoryStatus(id: string): Promise<void> {
+    const target = categories.find((cat) => cat.id === id);
+    if (!target) return;
+    const nextStatus = target.status === "Active" ? "Hidden" : "Active";
+
+    try {
+      const { category } = await apiUpdateCategoryStatus(id, nextStatus);
+      setCategories((prev) =>
+        prev.map((cat) => (cat.id === id ? category : cat))
+      );
+      showToast(`${category.name} set to ${category.status}.`);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to update category.";
+      showToast(message);
+    }
+  }
+
+  const activeCategoryNames = categories
+    .filter((c) => c.status === "Active")
+    .map((c) => c.name);
+  const productCategoryOptions =
+    activeCategoryNames.length > 0
+      ? activeCategoryNames
+      : categories.map((c) => c.name);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredAlerts = normalizedQuery
@@ -325,8 +441,18 @@ export function DashboardView() {
             {activeNav === "add-product" ? (
               <AddNewProductView
                 products={products}
+                categories={productCategoryOptions}
                 searchQuery={searchQuery}
                 onAddProduct={handleAddProduct}
+                onBackToDashboard={() => handleNavClick("dashboard")}
+              />
+            ) : activeNav === "categories" ? (
+              <CategoriesView
+                categories={categories}
+                products={products}
+                searchQuery={searchQuery}
+                onAddCategory={handleAddCategory}
+                onToggleCategoryStatus={handleToggleCategoryStatus}
                 onBackToDashboard={() => handleNavClick("dashboard")}
               />
             ) : (
