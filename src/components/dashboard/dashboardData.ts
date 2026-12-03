@@ -1,23 +1,8 @@
-export type NavId =
-  | "dashboard"
-  | "products"
-  | "inventory"
-  | "orders"
-  | "crm"
-  | "discounts"
-  | "reviews"
-  | "payments"
-  | "shipping"
-  | "cms"
-  | "roles";
-
-export type BadgeTone = "neutral" | "amber" | "cyan" | "indigo";
+export type NavId = "dashboard" | "add-product";
 
 export interface NavItem {
   id: NavId;
   label: string;
-  badge?: number;
-  badgeTone?: BadgeTone;
 }
 
 export interface NavSection {
@@ -30,26 +15,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "CORE OPERATIONS",
     items: [
       { id: "dashboard", label: "Dashboard & Analytics" },
-      { id: "products", label: "Product & Catalog", badge: 5, badgeTone: "neutral" },
-      { id: "inventory", label: "Inventory & Stock", badge: 2, badgeTone: "amber" },
-      { id: "orders", label: "Order Management", badge: 5, badgeTone: "cyan" },
-    ],
-  },
-  {
-    title: "CUSTOMER & MARKETING",
-    items: [
-      { id: "crm", label: "Customer CRM" },
-      { id: "discounts", label: "Discounts & Promos" },
-      { id: "reviews", label: "Reviews Moderation", badge: 2, badgeTone: "indigo" },
-    ],
-  },
-  {
-    title: "FINANCE, LOGISTICS & SYSTEM",
-    items: [
-      { id: "payments", label: "Payments & Ledger" },
-      { id: "shipping", label: "Shipping & Delivery" },
-      { id: "cms", label: "Storefront CMS" },
-      { id: "roles", label: "Roles & Audit Logs" },
+      { id: "add-product", label: "Add New Product" },
     ],
   },
 ];
@@ -244,5 +210,51 @@ export const REALTIME_ALERTS: AlertItem[] = [
     title: "2 customer reviews flagged",
     detail: "Awaiting store lead moderation approval",
     tone: "indigo",
+  },
+];
+
+export const PRODUCT_CATEGORIES = [
+  "Wearables",
+  "Audio",
+  "Accessories",
+  "Smart Home",
+  "Apparel",
+] as const;
+
+export const PRODUCT_STATUSES = ["Active", "Draft", "Out of Stock"] as const;
+
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
+export interface ProductItem {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  price: number;
+  stock: number;
+  status: ProductStatus;
+  description: string;
+}
+
+export const INITIAL_PRODUCTS: ProductItem[] = [
+  {
+    id: "prod-1",
+    name: "Vortex Watch Series 4",
+    sku: "VTX-WCH-404",
+    category: "Wearables",
+    price: 299,
+    stock: 4,
+    status: "Active",
+    description: "AMOLED titanium smartwatch with 7-day battery life.",
+  },
+  {
+    id: "prod-2",
+    name: "Pulse ANC Studio Buds",
+    sku: "VTX-AUD-219",
+    category: "Audio",
+    price: 149,
+    stock: 38,
+    status: "Active",
+    description: "Spatial wireless earbuds with adaptive noise cancellation.",
   },
 ];

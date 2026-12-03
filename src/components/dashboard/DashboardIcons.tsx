@@ -13,92 +13,27 @@ export function ChartBarIcon(props: IconProps) {
   );
 }
 
-export function BoxIcon(props: IconProps) {
+export function PlusSquareIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="M3.5 6.2 10 3l6.5 3.2v7.6L10 17l-6.5-3.2V6.2Z" strokeLinejoin="round" />
-      <path d="M3.5 6.2 10 9.5l6.5-3.3M10 9.5V17" strokeLinejoin="round" />
+      <rect x="3.5" y="3.5" width="13" height="13" rx="3" />
+      <path d="M10 6.8v6.4M6.8 10h6.4" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function LayersIcon(props: IconProps) {
+export function CloseIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="m10 3.5 6.5 3.25L10 10 3.5 6.75 10 3.5Z" strokeLinejoin="round" />
-      <path d="m3.5 10 6.5 3.25L16.5 10M3.5 13.25 10 16.5l6.5-3.25" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="m5.5 5.5 9 9M14.5 5.5l-9 9" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function BagIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="M5 7h10l1 9.5H4L5 7Z" strokeLinejoin="round" />
-      <path d="M7.5 7V5.5a2.5 2.5 0 0 1 5 0V7" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function UsersIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <circle cx="8" cy="7" r="2.5" />
-      <path d="M3.5 15.5c0-2.2 2-3.75 4.5-3.75s4.5 1.55 4.5 3.75" strokeLinecap="round" />
-      <path d="M13.5 6.5a2 2 0 0 1 0 3.8M16.5 15.5c0-1.65-1.15-2.95-2.8-3.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function TagIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="M10.5 3.5H5a1.5 1.5 0 0 0-1.5 1.5v5.5l6.7 6.7a1.5 1.5 0 0 0 2.1 0l4.4-4.4a1.5 1.5 0 0 0 0-2.1L10.5 3.5Z" strokeLinejoin="round" />
-      <circle cx="7.2" cy="7.2" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-export function StarIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="m10 3.2 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7L3.2 8.2l4.7-.7L10 3.2Z" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function CardIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <rect x="2.75" y="4.5" width="14.5" height="11" rx="2" />
-      <path d="M2.75 8.5h14.5M6 12h3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function TruckIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="M2.5 5.5h9.5v8H2.5v-8ZM12 8h3.2l2.3 2.5v3H12V8Z" strokeLinejoin="round" />
-      <circle cx="5.8" cy="14.5" r="1.5" />
-      <circle cx="14.5" cy="14.5" r="1.5" />
-    </svg>
-  );
-}
-
-export function BrushIcon(props: IconProps) {
+export function PencilIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
       <path d="m12.8 4.2 3 3-7.4 7.4a2.2 2.2 0 0 1-1.5.6H4.5v-2.4c0-.6.2-1.1.6-1.5l7.7-7.1Z" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function ShieldIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
-      <path d="M10 3 4 5.5v4.6c0 3.5 2.55 6.45 6 7.4 3.45-.95 6-3.9 6-7.4V5.5L10 3Z" strokeLinejoin="round" />
-      <path d="m7.7 10 1.6 1.6 3.2-3.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -22,6 +22,16 @@ export const DEFAULT_USER: SessionUser = {
   role: "Store Lead",
 };
 
+export const ASSIGNED_ROLES = [
+  "Store Lead",
+  "Store Manager",
+  "Inventory Specialist",
+  "Team Associate",
+  "Admin",
+] as const;
+
+export type AssignedRole = (typeof ASSIGNED_ROLES)[number];
+
 const SESSION_STORAGE_KEY = "vortex_admin_user";
 
 export function formatNameFromEmail(email: string): string {

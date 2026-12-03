@@ -5,23 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthShell } from "@/components/AuthShell";
 import {
+  ASSIGNED_ROLES,
   AUTH_INPUT_BASE,
   AUTH_SUBMIT_BTN,
   EMAIL_REGEX,
   getInputBorderClass,
   saveSessionUser,
   useToast,
+  type AssignedRole,
 } from "@/components/authShared";
-
-const ASSIGNED_ROLES = [
-  "Store Lead",
-  "Store Manager",
-  "Inventory Specialist",
-  "Team Associate",
-  "Admin",
-] as const;
-
-type AssignedRole = (typeof ASSIGNED_ROLES)[number];
 
 interface FieldErrors {
   fullName?: string;
